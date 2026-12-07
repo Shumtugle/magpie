@@ -186,6 +186,15 @@ add_blog
 # a site's address
 blog_hint	
 
+# bring the lists from another reader (OPML)
+import_lists	
+
+# new lists: {n} of {m}
+imported	
+
+# no lists found in the file
+import_none	
+
 # what can be done with a piece
 actions	
 

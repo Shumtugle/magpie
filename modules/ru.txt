@@ -186,6 +186,15 @@ add_blog	Добавить сайт
 # a site's address
 blog_hint	Адрес сайта
 
+# bring the lists from another reader (OPML)
+import_lists	Перенести ленты из другой читалки (OPML)
+
+# new lists: {n} of {m}
+imported	Новых лент: {n} из {m}
+
+# no lists found in the file
+import_none	В файле не нашлось лент
+
 # translation into
 translate_into	Перевод на язык
 

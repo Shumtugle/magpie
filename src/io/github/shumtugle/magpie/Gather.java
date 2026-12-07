@@ -7,6 +7,7 @@ import android.os.Looper;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.ConcurrentLinkedQueue;
 
 /**
  * The going out: every source read at once, each on its own thread, and the
@@ -26,6 +27,8 @@ final class Gather {
 
     private static Handler main;
     private static volatile boolean busy;
+    /** How many lists are read at once. */
+    private static final int READERS = 6;
 
     private Gather() {
     }
@@ -110,36 +113,42 @@ final class Gather {
             heard.heard(new ArrayList<Item>(), silent, true);
             return;
         }
-        for (final String[] one : plan) {
+        // a few readers take the lists in turn, so a long list of blogs does not open a thread for each
+        final ConcurrentLinkedQueue<String[]> queue = new ConcurrentLinkedQueue<String[]>(plan);
+        int readers = Math.min(READERS, plan.size());
+        for (int r = 0; r < readers; r++) {
             new Thread(new Runnable() {
                 public void run() {
-                    try {
-                        ArrayList<Item> got = readOne(one[0], one[1]);
-                        lists.add(got);
-                        Trace.note("gather: " + one[0] + " " + Feed.host(one[1]) + ", " + got.size());
-                    } catch (Throwable t) {
-                        silent.add(one[0]);
-                        Trace.note("gather: " + one[0] + " " + Feed.host(one[1]) + " silent, " + Net.why(t));
-                    }
-                    final boolean done;
-                    synchronized (left) {
-                        left[0]--;
-                        done = left[0] == 0;
-                    }
-                    final ArrayList<Item> merged;
-                    synchronized (lists) {
-                        merged = Sources.merge(new ArrayList<List<Item>>(lists));
-                    }
-                    if (done) {
-                        Store.saveStream(c, merged);
-                        Keep.saveReadAt(c, System.currentTimeMillis());
-                        busy = false;
-                    }
-                    post(new Runnable() {
-                        public void run() {
-                            heard.heard(merged, new ArrayList<String>(silent), done);
+                    for (String[] next = queue.poll(); next != null; next = queue.poll()) {
+                        final String[] one = next;
+                        try {
+                            ArrayList<Item> got = readOne(one[0], one[1]);
+                            lists.add(got);
+                            Trace.note("gather: " + one[0] + " " + Feed.host(one[1]) + ", " + got.size());
+                        } catch (Throwable t) {
+                            silent.add(one[0]);
+                            Trace.note("gather: " + one[0] + " " + Feed.host(one[1]) + " silent, " + Net.why(t));
                         }
-                    });
+                        final boolean done;
+                        synchronized (left) {
+                            left[0]--;
+                            done = left[0] == 0;
+                        }
+                        final ArrayList<Item> merged;
+                        synchronized (lists) {
+                            merged = Sources.merge(new ArrayList<List<Item>>(lists));
+                        }
+                        if (done) {
+                            Store.saveStream(c, merged);
+                            Keep.saveReadAt(c, System.currentTimeMillis());
+                            busy = false;
+                        }
+                        post(new Runnable() {
+                            public void run() {
+                                heard.heard(merged, new ArrayList<String>(silent), done);
+                            }
+                        });
+                    }
                 }
             }, "gather").start();
         }

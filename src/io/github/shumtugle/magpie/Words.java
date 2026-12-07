@@ -36,11 +36,11 @@ public final class Words {
         "not_yet_read", "saving", "saved", "not_saved", "making", "no_journal", "looking_list",
         "no_list", "list_there", "list_added", "read_here", "share_link", "shelf", "shelf_what",
         "shelf_empty", "settings", "sources", "site_lists", "remove", "add_list",
-        "site_list_hint", "blogs", "blogs_none", "add_blog", "blog_hint", "actions",
-        "actions_pills", "actions_ring", "actions_ring_how", "web_translated", "web_original",
-        "translate_into", "gloss", "gloss_on", "gloss_off", "gloss_how", "change", "into_hint",
-        "journal", "journal_open", "journal_what", "journal_copy", "not_address", "scale_where",
-        "ago_now", "ago_min", "ago_hour", "ago_day",
+        "site_list_hint", "blogs", "blogs_none", "add_blog", "blog_hint", "import_lists",
+        "imported", "import_none", "actions", "actions_pills", "actions_ring", "actions_ring_how",
+        "web_translated", "web_original", "translate_into", "gloss", "gloss_on", "gloss_off",
+        "gloss_how", "change", "into_hint", "journal", "journal_open", "journal_what",
+        "journal_copy", "not_address", "scale_where", "ago_now", "ago_min", "ago_hour", "ago_day",
     };
 
     private static final String[] EN = {
@@ -105,6 +105,9 @@ public final class Words {
         "none yet: a site's address finds its list by itself",
         "add a site",
         "a site's address",
+        "bring the lists from another reader (OPML)",
+        "new lists: {n} of {m}",
+        "no lists found in the file",
         "what can be done with a piece",
         "capsules",
         "Magpie",

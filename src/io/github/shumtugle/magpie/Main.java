@@ -33,8 +33,10 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
@@ -60,6 +62,7 @@ public final class Main extends Activity {
     private static final String WEB = "web";
 
     private static final int SAVE_AS = 7;
+    private static final int OPEN_LIST = 8;
 
     private final Handler main = new Handler(Looper.getMainLooper());
 
@@ -1374,9 +1377,74 @@ public final class Main extends Activity {
         }
     }
 
+    /** The system's picker opens a file that another reader wrote its lists into. */
+    private void openList() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("*/*");
+        try {
+            startActivityForResult(i, OPEN_LIST);
+        } catch (Throwable none) {
+            flash(Words.s("nothing_opens"));
+        }
+    }
+
+    /** The lists in the file joined to the blogs, the ones already there left as they are. */
+    private void takeLists(final Uri from) {
+        new Thread(new Runnable() {
+            public void run() {
+                String said;
+                try {
+                    InputStream in = getContentResolver().openInputStream(from);
+                    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+                    byte[] buf = new byte[8192];
+                    for (int n; (n = in.read(buf)) > 0; ) {
+                        bytes.write(buf, 0, n);
+                    }
+                    in.close();
+                    String text = new String(bytes.toByteArray(), "UTF-8");
+                    ArrayList<String> found = Opml.looksLike(text) ? Opml.addresses(text) : new ArrayList<String>();
+                    if (found.isEmpty()) {
+                        said = Words.s("import_none");
+                        Trace.note("import: no lists");
+                    } else {
+                        ArrayList<String> have = Gather.addresses(Keep.lists(Main.this, Item.BLOG), new String[0]);
+                        int added = 0;
+                        for (String a : found) {
+                            if (!have.contains(a)) {
+                                have.add(a);
+                                added++;
+                            }
+                        }
+                        Keep.saveLists(Main.this, Item.BLOG, join(have, "\n"));
+                        if (added > 0) {
+                            Keep.setOn(Main.this, Item.BLOG, true);
+                        }
+                        said = Words.s("imported").replace("{n}", String.valueOf(added)).replace("{m}", String.valueOf(found.size()));
+                        Trace.note("import: " + added + " new of " + found.size());
+                    }
+                } catch (Throwable t) {
+                    said = Words.s("not_read").replace("{why}", Net.why(t));
+                    Trace.note("import: " + Net.why(t));
+                }
+                final String s = said;
+                main.post(new Runnable() {
+                    public void run() {
+                        flash(s);
+                        redraw(SETTINGS);
+                    }
+                });
+            }
+        }, "import").start();
+    }
+
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == OPEN_LIST && result == RESULT_OK && data != null && data.getData() != null) {
+            takeLists(data.getData());
+            return;
+        }
         if (request != SAVE_AS || result != RESULT_OK || data == null || data.getData() == null || article == null) {
             return;
         }
@@ -1662,6 +1730,11 @@ public final class Main extends Activity {
                 askFor("blog", "", Words.s("blog_hint"), Glyph.STREAM);
             }
         }), wideAt(10));
+        c.addView(capsule(Words.s("import_lists"), false, new View.OnClickListener() {
+            public void onClick(View v) {
+                openList();
+            }
+        }), wideAt(8));
 
         c.addView(words(Letter.LABEL_L, Words.s("actions"), Tone.PRIMARY), wideAt(26));
         Flow shape = new Flow(this, Round.dp(8));

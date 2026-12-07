@@ -41,6 +41,8 @@ settings, wait in a ring around the finger: opened by the spark beside the
 date, or by holding the round button and sliding onto a slice.
 - **Follow the site**: the site's own list is found behind any of its pages
   and added to the blogs.
+- **Bring the lists**: a list of lists written by another reader (OPML) is
+  read from a file in the settings; its lists join the blogs, each once.
 
 ## Beside the code
 

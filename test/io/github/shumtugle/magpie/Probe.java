@@ -163,6 +163,16 @@ public class Probe {
     String gs = Gloss.gist(longer.toString());
     check("a long gist is cut at a word: " + gs.length(), gs.length() <= Gloss.GIST + 1 && gs.endsWith("\u2026") && !gs.contains("\n"));
 
+    System.out.println("a list of lists");
+    String opml = raw("lists.opml");
+    ArrayList<String> ls = Opml.addresses(opml);
+    for (String l : ls) System.out.println("    " + l);
+    check("recognised as such a list", Opml.looksLike(opml) && !Opml.looksLike(raw("rss2.xml")));
+    check("three lists, each once, folders walked through: " + ls.size(), ls.size() == 3);
+    check("marks in an address read back", ls.contains("https://sand.example/rss?a=1&b=2"));
+    check("single quotes, and the scheme in small letters", ls.contains("https://quiet.example/atom"));
+    check("nothing but the web's own", !opml.isEmpty() && !ls.toString().contains("javascript"));
+
     System.out.println("Latin letters");
     check("spelled", Translit.latin(e("spell")).equals("Shchyotka i ya"));
     System.out.println(fails==0 ? "ALL OK" : fails+" FAILED");
