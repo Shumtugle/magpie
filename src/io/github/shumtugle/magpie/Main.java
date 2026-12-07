@@ -1929,6 +1929,9 @@ public final class Main extends Activity {
         if (Local.part(this) == null) {
             return;
         }
+        if (!Local.fetching()) {
+            Local.tidy(this);
+        }
         String mb = String.valueOf(Local.megabytes(this));
         c.addView(words(Letter.LABEL_L, Words.s("mt_title"), Tone.PRIMARY), wideAt(26));
         c.addView(words(Letter.BODY_M, Words.s("mt_what").replace("{mb}", mb), Tone.ON_SURFACE_VARIANT), wideAt(8));

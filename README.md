@@ -19,7 +19,7 @@ The page with the download: <https://shumtugle.github.io/magpie/>
 | Android | 8.0 and later (`minSdk 26`) |
 | Package | `io.github.shumtugle.magpie` |
 | Licence | MIT |
-| Dependencies | Android platform APIs, and one inference engine (its Android package, MIT) for translation on the phone — no AndroidX |
+| Dependencies | Android platform APIs; one native library for translation on the phone (built from `native/`, its components and licences in `assets/notices.txt`) — no AndroidX |
 | Build | `aapt`, `javac`, `dalvik-exchange`, `zipalign`, `apksigner`; one shell script |
 | Network | the sources and the pictures in what is read |
 
@@ -33,8 +33,8 @@ The page with the download: <https://shumtugle.github.io/magpie/>
 - **To the journal**: the piece as markdown to a journal application, if it
   is on the phone and takes text.
 - **Translation on the phone**: English into Russian without the network, by a
-  model fetched once (about 110 MB) and an inference engine inside the package
-  (64-bit ARM phones). Chosen in the settings; when the network translator
+  model fetched once (about 34 MB) and a native translator inside the package
+  (64-bit ARM phones, Android 9 and later). Chosen in the settings; when the network translator
   is silent, the phone takes over by itself.
 - **Translation**: the page opens through a translator inside the application;
   a touch on the bar switches between the translation and the original. The
@@ -70,10 +70,11 @@ and `apksigner verify --print-certs magpie-<version>.apk` shows it.
 
 ```sh
 KEYSTORE=<your keystore> KSPASS=<its password> SDK=<android-33.jar> \
-  ENGINE=<the inference engine's Android package, .aar> \
+  MACHINE=<libmachine.so, built from native/ for arm64-v8a> \
   sh build.sh magpie-<version>
 ```
 
-The engine's classes are taken into the code and its 64-bit ARM libraries
-into `lib/`; the model itself is not in the package. `assets/parts.json`
+`native/` is a thin bridge from `Machine.java` to the translation engine;
+built for 64-bit ARM with the Android NDK, it is one library that goes into
+`lib/`. The model itself is not in the package. `assets/parts.json`
 names the model's piece, its size and sums, and where it is fetched from.
