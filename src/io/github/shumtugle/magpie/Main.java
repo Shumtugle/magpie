@@ -1,0 +1,1880 @@
+package io.github.shumtugle.magpie;
+
+import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Outline;
+import android.graphics.Typeface;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.TextPaint;
+import android.text.method.LinkMovementMethod;
+import android.text.style.ClickableSpan;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
+import android.view.WindowInsets;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * The one window: the stream of what was found, a search, a piece read, the
+ * shelf of pieces put aside, and the settings.
+ *
+ * Below everything stands a bar: on the left a field that searches, and
+ * that takes words for whatever the screen asks; on the right a round
+ * button that reads every source again on the stream, and goes back on
+ * every other screen. A screen opened from another is laid over it, and
+ * back takes it away; the stream itself is always underneath.
+ */
+public final class Main extends Activity {
+
+    private static final String STREAM = "stream";
+    private static final String SEARCH = "search";
+    private static final String READ = "read";
+    private static final String SHELF = "shelf";
+    private static final String SETTINGS = "settings";
+    private static final String JOURNAL = "journal";
+    private static final String WEB = "web";
+
+    private static final int SAVE_AS = 7;
+
+    private final Handler main = new Handler(Looper.getMainLooper());
+
+    private LinearLayout root;
+    private FrameLayout stage;
+    private LinearLayout bar;
+    private LinearLayout field;
+    private Glyph hereMark;
+    private TextView hereWord;
+    private EditText ask;
+    private Blob blob;
+
+    /** What lies on the stage, the lowest first; the stream is always the lowest. */
+    private final ArrayList<String> trail = new ArrayList<String>();
+    private final ArrayList<View> scenes = new ArrayList<View>();
+
+    private ArrayList<Item> stream = new ArrayList<Item>();
+    /** Whether the cards show their lines translated. */
+    private boolean glossing = true;
+    private List<String> silent = new ArrayList<String>();
+    /** Which source the stream shows, or empty for all. */
+    private String only = "";
+    private String asked = "";
+    private List<Item> found = new ArrayList<Item>();
+    private boolean searching;
+
+    /** The piece open now, as found and as read. */
+    private Item piece;
+    private Article article;
+    private ScrollView reading;
+    private final ArrayList<View> blockViews = new ArrayList<View>();
+    private Scale scale;
+
+
+    /** What the field is taking words for, or null when it searches. */
+    private String asking;
+    /** A file waiting for the place it is to be saved at. */
+    private String savingType;
+
+    private Bloom bloom;
+    private boolean bloomFollow;
+    private Pie pie;
+    private boolean pieFollow;
+    /** A page shown inside, through the translator or as it is. */
+    private android.webkit.WebView web;
+    private String webOriginal = "";
+    private boolean webTranslated;
+    private float downRawX;
+    private float downRawY;
+
+    // ------------------------------------------------------------------ life
+
+    @Override
+    protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        Trace.watch(getApplicationContext());
+        Round.measure(this);
+        Tone.read(this);
+        Words.load(this);
+        Ways.ready(this);
+        build();
+        stream = Store.stream(this);
+        glossing = Keep.gloss(this);
+        Trace.note("started, " + stream.size() + " kept");
+        trail.add(STREAM);
+        scenes.add(null);
+        show(STREAM);
+        if (System.currentTimeMillis() - Keep.readAt(this) > 20L * 60L * 1000L) {
+            gather();
+        }
+        handle(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        handle(intent);
+    }
+
+    /** An address shared in from elsewhere is opened as a piece to read. */
+    private void handle(Intent intent) {
+        if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) {
+            return;
+        }
+        CharSequence text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+        String address = Feed.address(text == null ? "" : text.toString());
+        if (address == null) {
+            flash(Words.s("not_address"));
+            return;
+        }
+        Item i = new Item();
+        i.source = Item.BLOG;
+        i.link = Sources.clean(address);
+        i.id = i.link;
+        CharSequence subject = intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT);
+        String rest = text.toString().replace(address, "").trim();
+        i.title = subject != null && subject.length() > 0 ? subject.toString() : rest;
+        Trace.note("shared in: " + Feed.host(address));
+        open(i);
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (pie != null) {
+            pie.dismiss();
+        } else if (bloom != null) {
+            bloom.dismiss();
+        } else if (asking != null || ask.getVisibility() == View.VISIBLE) {
+            endAsk();
+        } else if (WEB.equals(front()) && web != null && web.canGoBack()) {
+            web.goBack();
+        } else if (trail.size() > 1) {
+            back();
+        } else {
+            super.onBackPressed();
+        }
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent e) {
+        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            downRawX = e.getRawX();
+            downRawY = e.getRawY();
+        }
+        if (pie != null && pieFollow) {
+            if (e.getActionMasked() == MotionEvent.ACTION_MOVE) {
+                pie.follow(e.getRawX() - stageX(), e.getRawY() - stageY());
+                return true;
+            }
+            if (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+                pieFollow = false;
+                pie.release(e.getRawX() - stageX(), e.getRawY() - stageY());
+                return true;
+            }
+        }
+        if (bloom != null && bloomFollow) {
+            if (e.getActionMasked() == MotionEvent.ACTION_MOVE) {
+                bloom.follow(e.getRawX(), e.getRawY());
+                return true;
+            }
+            if (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+                bloomFollow = false;
+                bloom.release(e.getRawX(), e.getRawY());
+                return true;
+            }
+        }
+        return super.dispatchTouchEvent(e);
+    }
+
+    private int stageX() {
+        int[] at = new int[2];
+        stage.getLocationOnScreen(at);
+        return at[0];
+    }
+
+    private int stageY() {
+        int[] at = new int[2];
+        stage.getLocationOnScreen(at);
+        return at[1];
+    }
+
+    // ------------------------------------------------------------------ build
+
+    private void build() {
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+
+        stage = new FrameLayout(this);
+        stage.setOutlineProvider(new ViewOutlineProvider() {
+            public void getOutline(View view, Outline shape) {
+                shape.setRoundRect(0, 0, view.getWidth(), view.getHeight(), Round.px(Round.XL));
+            }
+        });
+        stage.setClipToOutline(true);
+        LinearLayout.LayoutParams stageParams = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+        stageParams.setMargins(Round.dp(6), Round.dp(4), Round.dp(6), 0);
+        root.addView(stage, stageParams);
+
+        bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(Round.dp(6), Round.dp(8), Round.dp(8), Round.dp(8));
+
+        field = new LinearLayout(this);
+        field.setOrientation(LinearLayout.HORIZONTAL);
+        field.setGravity(Gravity.CENTER_VERTICAL);
+        field.setPadding(Round.dp(16), 0, Round.dp(8), 0);
+        field.setMinimumHeight(Round.dp(56));
+        /* The keyboard comes by a deliberate touch on the field, and by nothing else. */
+        field.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                if (ask.getVisibility() == View.VISIBLE) {
+                    keyboard(true);
+                } else if (WEB.equals(front()) && web != null) {
+                    webTranslated = !webTranslated;
+                    web.loadUrl(webAddress());
+                    plate();
+                } else {
+                    askFor(null, "", Words.s("search_hint"), Glyph.SEARCH);
+                }
+            }
+        });
+        hereMark = new Glyph(this, Glyph.SEARCH, Round.px(24f), 0.92f, 0x00000000, 0x00000000,
+            Tone.of(Tone.PRIMARY));
+        LinearLayout.LayoutParams markParams = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        markParams.rightMargin = Round.dp(14);
+        field.addView(hereMark, markParams);
+        hereWord = Letter.set(new TextView(this), Letter.BODY_L);
+        hereWord.setSingleLine(true);
+        hereWord.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        field.addView(hereWord, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        ask = new EditText(this);
+        Letter.set(ask, Letter.BODY_L);
+        ask.setSingleLine(true);
+        ask.setBackground(null);
+        ask.setPadding(0, 0, 0, 0);
+        ask.setImeOptions(EditorInfo.IME_ACTION_GO);
+        ask.setVisibility(View.GONE);
+        ask.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+            public boolean onEditorAction(TextView v, int action, android.view.KeyEvent e) {
+                commit();
+                return true;
+            }
+        });
+        field.addView(ask, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        bar.addView(field, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        blob = new Blob(this, Round.px(56f), Tone.of(Tone.PRIMARY_CONTAINER), Tone.of(Tone.ON_PRIMARY_CONTAINER));
+        blob.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                if (bloom != null) {
+                    bloom.dismiss();
+                } else if (ask.getVisibility() == View.VISIBLE) {
+                    commit();
+                } else if (trail.size() > 1) {
+                    back();
+                } else {
+                    gather();
+                }
+            }
+        });
+        blob.setOnLongClickListener(new View.OnLongClickListener() {
+            public boolean onLongClick(View v) {
+                if (READ.equals(front()) && article != null && !article.blocks.isEmpty()) {
+                    int[] at = new int[2];
+                    blob.getLocationOnScreen(at);
+                    ring(at[0] + blob.getWidth() / 2f, at[1] - Round.px(170f), true);
+                    return true;
+                }
+                return false;
+            }
+        });
+        LinearLayout.LayoutParams blobParams = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        blobParams.leftMargin = Round.dp(4);
+        bar.addView(blob, blobParams);
+
+        LinearLayout.LayoutParams barParams = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        barParams.setMargins(Round.dp(8), Round.dp(8), Round.dp(8), Round.dp(10));
+        root.addView(bar, barParams);
+
+        int ground = Tone.of(Tone.SURFACE_LOWEST);
+        root.setBackgroundColor(ground);
+        getWindow().setStatusBarColor(ground);
+        getWindow().setNavigationBarColor(ground);
+        stage.setBackground(Round.box(Tone.of(Tone.SURFACE_LOW), Round.XL));
+        bar.setBackground(Round.box(Tone.of(Tone.SURFACE_HIGH), Round.FULL));
+        field.setBackground(Round.touch(null, Tone.of(Tone.ON_SURFACE), Round.FULL));
+        hereWord.setTextColor(Tone.of(Tone.ON_SURFACE_VARIANT));
+        ask.setTextColor(Tone.of(Tone.ON_SURFACE));
+        ask.setHintTextColor(Tone.of(Tone.ON_SURFACE_VARIANT));
+        setContentView(root);
+        fitBars(root);
+    }
+
+    /** The window keeps clear of the phone's bars and of the keyboard. */
+    private void fitBars(final View view) {
+        view.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+            public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
+                int top;
+                int bottom;
+                if (Build.VERSION.SDK_INT >= 30) {
+                    android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars());
+                    android.graphics.Insets keys = insets.getInsets(WindowInsets.Type.ime());
+                    top = bars.top;
+                    bottom = Math.max(bars.bottom, keys.bottom);
+                } else {
+                    top = insets.getSystemWindowInsetTop();
+                    bottom = insets.getSystemWindowInsetBottom();
+                }
+                v.setPadding(0, top, 0, bottom);
+                return insets;
+            }
+        });
+        view.requestApplyInsets();
+    }
+
+    // ------------------------------------------------------------------ screens
+
+    private String front() {
+        return trail.get(trail.size() - 1);
+    }
+
+    /** A screen laid over the one in front. */
+    private void go(String screen) {
+        endAsk();
+        trail.add(screen);
+        scenes.add(null);
+        show(screen);
+    }
+
+    private void back() {
+        if (trail.size() <= 1) {
+            return;
+        }
+        endAsk();
+        if (READ.equals(front())) {
+            reading = null;
+            scale = null;
+            blockViews.clear();
+        }
+        if (WEB.equals(front()) && web != null) {
+            web.destroy();
+            web = null;
+        }
+        trail.remove(trail.size() - 1);
+        View gone = scenes.remove(scenes.size() - 1);
+        if (gone != null) {
+            stage.removeView(gone);
+        }
+        View under = scenes.get(scenes.size() - 1);
+        if (under == null) {
+            show(front());
+        } else {
+            under.setVisibility(View.VISIBLE);
+            plate();
+        }
+    }
+
+    /** The screen in front drawn anew, in the place of the one that was there. */
+    private void show(String screen) {
+        View made;
+        if (STREAM.equals(screen)) {
+            made = streamScreen();
+        } else if (SEARCH.equals(screen)) {
+            made = searchScreen();
+        } else if (READ.equals(screen)) {
+            made = readScreen();
+        } else if (SHELF.equals(screen)) {
+            made = shelfScreen();
+        } else if (SETTINGS.equals(screen)) {
+            made = settingsScreen();
+        } else if (WEB.equals(screen)) {
+            made = webScreen();
+        } else {
+            made = journalScreen();
+        }
+        int at = scenes.size() - 1;
+        View before = scenes.get(at);
+        /* The same screen drawn anew stays where it was scrolled to. */
+        final int y = before == null ? 0 : scrolled(before);
+        if (before != null) {
+            stage.removeView(before);
+        }
+        for (int i = 0; i < at; i++) {
+            if (scenes.get(i) != null) {
+                scenes.get(i).setVisibility(View.GONE);
+            }
+        }
+        scenes.set(at, made);
+        stage.addView(made, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT));
+        if (y > 0) {
+            final ScrollView sv = scroller(made);
+            if (sv != null) {
+                sv.post(new Runnable() {
+                    public void run() {
+                        sv.scrollTo(0, y);
+                    }
+                });
+            }
+        }
+        plate();
+    }
+
+    private static ScrollView scroller(View v) {
+        if (v instanceof ScrollView) {
+            return (ScrollView) v;
+        }
+        if (v instanceof FrameLayout && ((FrameLayout) v).getChildCount() > 0
+            && ((FrameLayout) v).getChildAt(0) instanceof ScrollView) {
+            return (ScrollView) ((FrameLayout) v).getChildAt(0);
+        }
+        return null;
+    }
+
+    private static int scrolled(View v) {
+        ScrollView s = scroller(v);
+        return s == null ? 0 : s.getScrollY();
+    }
+
+    /** Redraws the screen in front if it is the one named. */
+    private void redraw(String screen) {
+        if (screen.equals(front())) {
+            show(screen);
+        }
+    }
+
+    /** The bar says where the window is, and the round button what it will do. */
+    private void plate() {
+        if (ask.getVisibility() == View.VISIBLE) {
+            return;
+        }
+        String f = front();
+        blob.leaving(trail.size() > 1);
+        blob.busy(STREAM.equals(f) && Gather.busy());
+        hereMark.kind(Glyph.SEARCH);
+        if (WEB.equals(f)) {
+            hereMark.kind(Glyph.LANGUAGE);
+            hereWord.setText(webTranslated ? Words.s("web_translated") : Words.s("web_original"));
+        } else if (READ.equals(f) && piece != null) {
+            hereWord.setText(piece.host());
+        } else if (SEARCH.equals(f)) {
+            hereWord.setText(asked);
+        } else {
+            hereWord.setText(Words.s("search_hint"));
+        }
+    }
+
+    private LinearLayout column(ScrollView[] holder) {
+        ScrollView s = new ScrollView(this);
+        s.setFillViewport(true);
+        s.setVerticalScrollBarEnabled(false);
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setPadding(Round.dp(20), Round.dp(20), Round.dp(20), Round.dp(28));
+        s.addView(c, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT));
+        holder[0] = s;
+        return c;
+    }
+
+    /** While a piece is being laid out, its words stand on paper. */
+    private boolean paper;
+
+    private int col(int role) {
+        return paper ? Tone.onPaper(role) : Tone.of(role);
+    }
+
+    private static LinearLayout.LayoutParams wide() {
+        return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT);
+    }
+
+    private static LinearLayout.LayoutParams wideAt(int top) {
+        LinearLayout.LayoutParams p = wide();
+        p.topMargin = Round.dp(top);
+        return p;
+    }
+
+    private TextView words(int rung, String text, int role) {
+        TextView t = Letter.set(new TextView(this), rung);
+        t.setText(text);
+        t.setTextColor(col(role));
+        return t;
+    }
+
+    /** A screen's head: its name large, a line under it, and on the right whatever marks it offers. */
+    private void head(LinearLayout c, String name, String under, View... marks) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = Letter.serif(words(Letter.HEADLINE_L, name, Tone.ON_SURFACE));
+        row.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        for (View m : marks) {
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+            p.leftMargin = Round.dp(6);
+            row.addView(m, p);
+        }
+        c.addView(row, wide());
+        if (under != null && under.length() > 0) {
+            c.addView(words(Letter.BODY_M, under, Tone.ON_SURFACE_VARIANT), wideAt(6));
+        }
+    }
+
+    /** A round mark that can be touched. */
+    private Glyph markButton(int kind, String says, View.OnClickListener act) {
+        Glyph g = new Glyph(this, kind, Round.px(48f), 0.46f, Tone.of(Tone.SURFACE_HIGH), 0x00000000,
+            Tone.of(Tone.ON_SURFACE));
+        g.setContentDescription(says);
+        g.setBackground(Round.disc(Tone.of(Tone.ON_SURFACE)));
+        g.setOnClickListener(act);
+        return g;
+    }
+
+    /** A capsule with words, filled or outlined. */
+    private TextView capsule(String text, boolean filled, View.OnClickListener act) {
+        TextView t = Letter.set(new TextView(this), Letter.LABEL_L);
+        t.setText(text);
+        t.setGravity(Gravity.CENTER);
+        t.setMinHeight(Round.dp(40));
+        t.setPadding(Round.dp(18), Round.dp(8), Round.dp(18), Round.dp(8));
+        if (filled) {
+            t.setTextColor(col(Tone.ON_SECONDARY_CONTAINER));
+            t.setBackground(Round.touch(Round.box(col(Tone.SECONDARY_CONTAINER), Round.FULL),
+                col(Tone.ON_SECONDARY_CONTAINER), Round.FULL));
+        } else {
+            t.setTextColor(col(Tone.PRIMARY));
+            t.setBackground(Round.touch(Round.ring(0x00000000, Round.FULL, col(Tone.OUTLINE_VARIANT)),
+                col(Tone.PRIMARY), Round.FULL));
+        }
+        t.setOnClickListener(act);
+        return t;
+    }
+
+    // ------------------------------------------------------------------ the stream
+
+    private View streamScreen() {
+        ScrollView[] holder = new ScrollView[1];
+        LinearLayout c = column(holder);
+        head(c, "Magpie", streamLine(),
+            glossMark(),
+            markButton(Glyph.RIBBON, Words.s("shelf"), new View.OnClickListener() {
+                public void onClick(View v) {
+                    go(SHELF);
+                }
+            }),
+            markButton(Glyph.SETTINGS, Words.s("settings"), new View.OnClickListener() {
+                public void onClick(View v) {
+                    go(SETTINGS);
+                }
+            }));
+        Flow chips = new Flow(this, Round.dp(8));
+        String[] sources = {"", Item.SITE, Item.BOARD, Item.SMALL, Item.BLOG};
+        for (final String s : sources) {
+            if (s.length() > 0 && !Keep.on(this, s)) {
+                continue;
+            }
+            int n = 0;
+            for (Item i : stream) {
+                if (s.length() == 0 || s.equals(i.source)) {
+                    n++;
+                }
+            }
+            if (s.length() > 0 && n == 0) {
+                continue;
+            }
+            TextView chip = capsule((s.length() == 0 ? Words.s("all") : Item.name(s)) + "  " + n,
+                s.equals(only), new View.OnClickListener() {
+                    public void onClick(View v) {
+                        only = s;
+                        show(STREAM);
+                    }
+                });
+            chips.addView(chip);
+        }
+        c.addView(chips, wideAt(18));
+        int shown = 0;
+        for (Item i : stream) {
+            if (only.length() > 0 && !only.equals(i.source)) {
+                continue;
+            }
+            c.addView(card(i), wideAt(shown == 0 ? 18 : 10));
+            shown++;
+        }
+        if (!Gather.busy()) {
+            glossFor(stream, STREAM);
+        }
+        if (shown == 0) {
+            c.addView(words(Letter.BODY_L, Gather.busy() ? Words.s("first_read") : Words.s("stream_empty"),
+                Tone.ON_SURFACE_VARIANT), wideAt(28));
+        }
+        return holder[0];
+    }
+
+    private String streamLine() {
+        StringBuilder b = new StringBuilder();
+        long at = Keep.readAt(this);
+        if (Gather.busy()) {
+            b.append(Words.s("reading"));
+        } else if (at > 0) {
+            b.append(Words.s("read_at").replace("{t}", ago(System.currentTimeMillis() - at)));
+        }
+        if (!silent.isEmpty()) {
+            StringBuilder names = new StringBuilder();
+            for (String s : new java.util.LinkedHashSet<String>(silent)) {
+                names.append(names.length() > 0 ? ", " : "").append(Item.name(s));
+            }
+            b.append(b.length() > 0 ? "  ·  " : "").append(Words.s("silent").replace("{s}", names));
+        }
+        return b.toString();
+    }
+
+    /** Every source read again. */
+    private void gather() {
+        if (Gather.busy()) {
+            return;
+        }
+        blob.busy(true);
+        Gather.stream(this, new Gather.Heard() {
+            public void heard(List<Item> items, List<String> quiet, boolean done) {
+                if (isFinishing()) {
+                    return;
+                }
+                if (!items.isEmpty() || done) {
+                    stream = new ArrayList<Item>(items.isEmpty() ? stream : items);
+                }
+                silent = quiet;
+                if (done) {
+                    blob.busy(false);
+                    redraw(STREAM);
+                } else if (STREAM.equals(front()) && trail.size() == 1) {
+                    redraw(STREAM);
+                }
+            }
+        });
+        redraw(STREAM);
+    }
+
+    /** One thing found, as a card: where it is from and when, its title, a few words, its points and its talk. */
+    private View card(final Item i) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(Round.dp(18), Round.dp(14), Round.dp(18), Round.dp(16));
+        card.setBackground(Round.touch(Round.box(Tone.of(Tone.SURFACE_CONTAINER), Round.L),
+            Tone.of(Tone.ON_SURFACE), Round.L));
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        TextView src = words(Letter.LABEL_M, sourceName(i), sourceRole(i.source));
+        top.addView(src);
+        StringBuilder rest = new StringBuilder();
+        String host = i.host();
+        if (host.length() > 0 && !host.equals(Ways.get(i.source + ".host"))) {
+            rest.append("  ·  ").append(host);
+        }
+        TextView where = words(Letter.LABEL_M, rest.toString(), Tone.ON_SURFACE_VARIANT);
+        where.setSingleLine(true);
+        where.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        top.addView(where, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        if (i.when > 0) {
+            top.addView(words(Letter.LABEL_M, ago(System.currentTimeMillis() - i.when), Tone.LIVE));
+        }
+        card.addView(top, wide());
+        TextView title = Letter.serif(words(Letter.TITLE_M, shown(i.title), Tone.ON_SURFACE));
+        title.setMaxLines(4);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        card.addView(title, wideAt(6));
+        if (i.summary.length() > 0) {
+            TextView gist = words(Letter.BODY_M, shown(Gloss.gist(i.summary)), Tone.ON_SURFACE_VARIANT);
+            gist.setMaxLines(3);
+            gist.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            card.addView(gist, wideAt(6));
+        }
+        StringBuilder foot = new StringBuilder();
+        if (i.points >= 0) {
+            foot.append("▲ ").append(i.points);
+        }
+        if (i.comments >= 0) {
+            foot.append(foot.length() > 0 ? "   " : "").append(Words.s("talk_n").replace("{n}", String.valueOf(i.comments)));
+        }
+        if (Store.saved(this, i)) {
+            foot.append(foot.length() > 0 ? "   " : "").append(Words.s("kept"));
+        }
+        if (foot.length() > 0) {
+            card.addView(words(Letter.LABEL_M, foot.toString(), Tone.OUTLINE), wideAt(8));
+        }
+        card.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                open(i);
+            }
+        });
+        card.setOnLongClickListener(new View.OnLongClickListener() {
+            public boolean onLongClick(View v) {
+                menu(itemRows(i), true);
+                return true;
+            }
+        });
+        return card;
+    }
+
+    /** A card's line in the language asked for, once its translation is kept; until then as written. */
+    private String shown(String text) {
+        if (!glossing) {
+            return text;
+        }
+        String t = Gloss.of(this, text, Keep.into(this));
+        return t == null ? text : t;
+    }
+
+    /** Asks in the background for whatever these cards still lack, and redraws the screen when some comes. */
+    private void glossFor(List<Item> items, final String screen) {
+        if (!glossing || items.isEmpty()) {
+            return;
+        }
+        Gloss.fill(this, items, Keep.into(this), new Runnable() {
+            public void run() {
+                if (!isFinishing() && screen.equals(front())) {
+                    redraw(screen);
+                }
+            }
+        });
+    }
+
+    /** The mark that turns the cards' translation on and off, lit while it is on. */
+    private Glyph glossMark() {
+        Glyph g = new Glyph(this, Glyph.LANGUAGE, Round.px(48f), 0.46f,
+            Tone.of(glossing ? Tone.PRIMARY_CONTAINER : Tone.SURFACE_HIGH), 0x00000000,
+            Tone.of(glossing ? Tone.ON_PRIMARY_CONTAINER : Tone.ON_SURFACE));
+        g.setContentDescription(Words.s("gloss"));
+        g.setBackground(Round.disc(Tone.of(Tone.ON_SURFACE)));
+        g.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                setGloss(!glossing);
+                flash(Words.s(glossing ? "gloss_on" : "gloss_off"));
+            }
+        });
+        return g;
+    }
+
+    private void setGloss(boolean on) {
+        glossing = on;
+        Keep.saveGloss(this, on);
+        show(front());
+    }
+
+    private String sourceName(Item i) {
+        if (Item.BLOG.equals(i.source) && i.from.length() > 0) {
+            return i.from;
+        }
+        return Item.name(i.source);
+    }
+
+    private static int sourceRole(String source) {
+        if (Item.SITE.equals(source)) {
+            return Tone.TERTIARY;
+        }
+        if (Item.BOARD.equals(source)) {
+            return Tone.PRIMARY;
+        }
+        if (Item.SMALL.equals(source)) {
+            return Tone.SECONDARY;
+        }
+        return Tone.ON_SURFACE_VARIANT;
+    }
+
+    // ------------------------------------------------------------------ search
+
+    private void search(String words) {
+        asked = words.trim();
+        if (asked.length() == 0) {
+            return;
+        }
+        found = new ArrayList<Item>();
+        searching = true;
+        if (SEARCH.equals(front())) {
+            show(SEARCH);
+        } else {
+            go(SEARCH);
+        }
+        final String mine = asked;
+        Gather.search(this, asked, stream, new Gather.Heard() {
+            public void heard(List<Item> items, List<String> quiet, boolean done) {
+                if (isFinishing() || !mine.equals(asked)) {
+                    return;
+                }
+                found = items;
+                silent = quiet;
+                searching = !done;
+                redraw(SEARCH);
+            }
+        });
+    }
+
+    private View searchScreen() {
+        ScrollView[] holder = new ScrollView[1];
+        LinearLayout c = column(holder);
+        String line = searching ? Words.s("searching") : Words.s("found_n").replace("{n}", String.valueOf(found.size()));
+        head(c, asked, line);
+        int n = 0;
+        for (Item i : found) {
+            c.addView(card(i), wideAt(n == 0 ? 18 : 10));
+            n++;
+        }
+        if (!searching) {
+            glossFor(found, SEARCH);
+        }
+        if (!searching && found.isEmpty()) {
+            c.addView(words(Letter.BODY_L, Words.s("found_none"), Tone.ON_SURFACE_VARIANT), wideAt(24));
+        }
+        return holder[0];
+    }
+
+    // ------------------------------------------------------------------ reading
+
+    private void open(final Item i) {
+        piece = i;
+        article = null;
+        if (READ.equals(front())) {
+            /* Another piece in the same place begins at its top. */
+            View there = scenes.get(scenes.size() - 1);
+            ScrollView sv = there == null ? null : scroller(there);
+            if (sv != null) {
+                sv.scrollTo(0, 0);
+            }
+            show(READ);
+        } else {
+            go(READ);
+        }
+        new Thread(new Runnable() {
+            public void run() {
+                final Gather.Reading r = Gather.read(getApplicationContext(), i);
+                main.post(new Runnable() {
+                    public void run() {
+                        if (isFinishing() || piece != i) {
+                            return;
+                        }
+                        article = r.article;
+                        if (article == null) {
+                            article = new Article();
+                            article.title = i.title;
+                            article.link = i.link;
+                            whyNot = r.why;
+                        } else {
+                            whyNot = r.why;
+                        }
+                        redraw(READ);
+                    }
+                });
+            }
+        }, "read").start();
+    }
+
+    private String whyNot = "";
+
+    private View readScreen() {
+        paper = true;
+        try {
+            return readOnPaper();
+        } finally {
+            paper = false;
+        }
+    }
+
+    /** The piece on a light page: the rest of the window stays dark, the words stand on paper. */
+    private View readOnPaper() {
+        FrameLayout frame = new FrameLayout(this);
+        frame.setBackgroundColor(col(Tone.SURFACE));
+        ScrollView[] holder = new ScrollView[1];
+        LinearLayout c = column(holder);
+        reading = holder[0];
+        blockViews.clear();
+        Item i = piece;
+        TextView src = words(Letter.LABEL_M, sourceName(i) + (i.host().length() > 0 ? "  ·  " + i.host() : ""),
+            sourceRole(i.source));
+        c.addView(src, wide());
+        String name = article != null && article.title.length() > 0 ? article.title : i.title;
+        c.addView(Letter.serif(words(Letter.HEADLINE_M, name, Tone.ON_SURFACE)), wideAt(8));
+        String meta = article != null ? article.meta() : "";
+        if (Keep.ring(this)) {
+            /* The doings wait in a ring: one mark beside the line of who and when, and the round button held. */
+            LinearLayout line = new LinearLayout(this);
+            line.setOrientation(LinearLayout.HORIZONTAL);
+            line.setGravity(Gravity.CENTER_VERTICAL);
+            line.addView(words(Letter.BODY_M, meta, Tone.ON_SURFACE_VARIANT),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            final Glyph open = new Glyph(this, Glyph.SPARK, Round.px(44f), 0.5f, col(Tone.SURFACE_HIGH), 0x00000000,
+                col(Tone.PRIMARY));
+            open.setContentDescription(Words.s("actions"));
+            open.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    int[] at = new int[2];
+                    open.getLocationOnScreen(at);
+                    ring(at[0] + open.getWidth() / 2f, at[1] + open.getHeight() / 2f + Round.px(150f), false);
+                }
+            });
+            line.addView(open);
+            c.addView(line, wideAt(6));
+        } else {
+            if (meta.length() > 0) {
+                c.addView(words(Letter.BODY_M, meta, Tone.ON_SURFACE_VARIANT), wideAt(6));
+            }
+            c.addView(actions(), wideAt(16));
+        }
+        if (article == null) {
+            c.addView(words(Letter.BODY_L, Words.s("opening"), Tone.ON_SURFACE_VARIANT), wideAt(24));
+        } else if (article.blocks.isEmpty()) {
+            String why = whyNot.length() > 0 ? whyNot : Words.s("no_words");
+            c.addView(words(Letter.BODY_L, Words.s("not_read").replace("{why}", why), Tone.ON_SURFACE_VARIANT), wideAt(24));
+            c.addView(capsule(Words.s("in_browser"), true, new View.OnClickListener() {
+                public void onClick(View v) {
+                    view(piece.link.length() > 0 ? piece.link : piece.talk);
+                }
+            }), wideAt(12));
+        } else {
+            int width = getResources().getDisplayMetrics().widthPixels - Round.dp(52);
+            for (int k = 0; k < article.blocks.size(); k++) {
+                View v = block(article.blocks.get(k), width);
+                blockViews.add(v);
+                c.addView(v, wideAt(k == 0 ? 22 : spaceBefore(article.blocks.get(k))));
+            }
+            c.addView(words(Letter.BODY_S, article.link, Tone.OUTLINE), wideAt(28));
+        }
+        frame.addView(holder[0], new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT));
+        if (article != null && article.blocks.size() > 8) {
+            scale = new Scale(this);
+            scale.setTrack(track());
+            scale.show(true);
+            frame.addView(scale, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+            holder[0].setOnScrollChangeListener(new View.OnScrollChangeListener() {
+                public void onScrollChange(View v, int x, int y, int ox, int oy) {
+                    if (scale != null) {
+                        scale.invalidate();
+                    }
+                }
+            });
+        }
+        return frame;
+    }
+
+    private static int spaceBefore(Article.Block b) {
+        switch (b.kind) {
+            case Article.HEAD:
+                return 26;
+            case Article.ITEM:
+                return 6;
+            case Article.PICTURE:
+            case Article.CODE:
+            case Article.QUOTE:
+                return 16;
+            default:
+                return 14;
+        }
+    }
+
+    /** One block as the eye should take it. */
+    private View block(Article.Block b, int width) {
+        switch (b.kind) {
+            case Article.HEAD: {
+                TextView t = Letter.serif(words(b.level <= 2 ? Letter.TITLE_L : Letter.TITLE_M, b.text, Tone.ON_SURFACE));
+                t.setTypeface(t.getTypeface(), Typeface.BOLD);
+                return t;
+            }
+            case Article.CODE: {
+                HorizontalScrollView h = new HorizontalScrollView(this);
+                h.setBackground(Round.box(col(Tone.SURFACE_HIGH), Round.M));
+                TextView t = words(Letter.BODY_S, b.text, Tone.ON_SURFACE);
+                t.setTypeface(Typeface.MONOSPACE);
+                t.setTextIsSelectable(true);
+                t.setPadding(Round.dp(14), Round.dp(12), Round.dp(14), Round.dp(12));
+                h.addView(t);
+                return h;
+            }
+            case Article.PICTURE: {
+                LinearLayout box = new LinearLayout(this);
+                box.setOrientation(LinearLayout.VERTICAL);
+                ImageView img = new ImageView(this);
+                img.setAdjustViewBounds(true);
+                img.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                img.setMinimumHeight(Round.dp(40));
+                box.addView(img, wide());
+                Pictures.into(img, b.src, width);
+                if (b.text.length() > 0) {
+                    TextView cap = words(Letter.BODY_S, b.text, Tone.ON_SURFACE_VARIANT);
+                    box.addView(cap, wideAt(6));
+                }
+                return box;
+            }
+            case Article.RULE: {
+                View line = new View(this);
+                line.setBackgroundColor(col(Tone.OUTLINE_VARIANT));
+                line.setMinimumHeight(Round.dp(1));
+                return line;
+            }
+            default: {
+                String text = b.kind == Article.ITEM
+                    ? (b.number > 0 ? b.number + ".  " : "•  ") + b.text : b.text;
+                int shift = b.kind == Article.ITEM ? (b.number > 0 ? String.valueOf(b.number).length() + 3 : 3) : 0;
+                TextView t = Letter.serif(Letter.set(new TextView(this), Letter.BODY_L));
+                t.setTextColor(col(b.kind == Article.QUOTE ? Tone.ON_SURFACE_VARIANT : Tone.ON_SURFACE));
+                t.setLineSpacing(0f, 1.3f);
+                t.setText(linked(text, b.links, shift));
+                t.setTextIsSelectable(true);
+                t.setMovementMethod(LinkMovementMethod.getInstance());
+                t.setHighlightColor(col(Tone.PRIMARY) & 0x40FFFFFF);
+                if (b.kind == Article.ITEM) {
+                    t.setPadding(Round.dp(14 * (b.level - 1)), 0, 0, 0);
+                }
+                if (b.kind == Article.QUOTE) {
+                    t.setTypeface(t.getTypeface(), Typeface.ITALIC);
+                    t.setPadding(Round.dp(16), Round.dp(10), Round.dp(12), Round.dp(10));
+                    t.setBackground(Round.box(col(Tone.SURFACE_CONTAINER), Round.M));
+                }
+                return t;
+            }
+        }
+    }
+
+    /** Words with their links live: a link opens in this window as a piece of its own. */
+    private CharSequence linked(String text, List<Article.Link> links, int shift) {
+        if (links.isEmpty()) {
+            return text;
+        }
+        SpannableString s = new SpannableString(text);
+        final int ink = col(Tone.LIVE);
+        for (final Article.Link l : links) {
+            int from = l.from + shift;
+            int to = l.to + shift;
+            if (from < 0 || to > text.length() || from >= to) {
+                continue;
+            }
+            s.setSpan(new ClickableSpan() {
+                @Override
+                public void onClick(View widget) {
+                    Item next = new Item();
+                    next.source = Item.BLOG;
+                    next.link = l.href;
+                    next.id = l.href;
+                    open(next);
+                }
+
+                @Override
+                public void updateDrawState(TextPaint paint) {
+                    paint.setColor(ink);
+                    paint.setUnderlineText(true);
+                }
+            }, from, to, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        return s;
+    }
+
+    /** The scale's view of the piece: blocks, their headings, their first words, and where the eye is. */
+    private Scale.Track track() {
+        return new Scale.Track() {
+            public int count() {
+                return article == null ? 0 : article.blocks.size();
+            }
+
+            public String section(int k) {
+                return article.sectionOf(k);
+            }
+
+            public String words(int k) {
+                Article.Block b = article.blocks.get(k);
+                if (b.kind == Article.PICTURE) {
+                    return b.text.length() > 0 ? b.text : Words.s("picture");
+                }
+                return Feed.clip(b.text, 90);
+            }
+
+            public int current() {
+                if (reading == null || blockViews.isEmpty()) {
+                    return 0;
+                }
+                int y = reading.getScrollY() + Round.dp(40);
+                for (int k = 0; k < blockViews.size(); k++) {
+                    View v = blockViews.get(k);
+                    if (v.getTop() + v.getHeight() > y) {
+                        return k;
+                    }
+                }
+                return blockViews.size() - 1;
+            }
+
+            public int voice() {
+                return -1;
+            }
+
+            public void bring(int k) {
+                if (reading != null && k >= 0 && k < blockViews.size()) {
+                    reading.scrollTo(0, Math.max(0, blockViews.get(k).getTop() - Round.dp(24)));
+                }
+            }
+
+            public void landed(int k) {
+                bring(k);
+            }
+        };
+    }
+
+    /** What can be done with the piece open: a mark, a name, and the doing. */
+    private ArrayList<Pie.Slice> acts() {
+        ArrayList<Pie.Slice> out = new ArrayList<Pie.Slice>();
+        final Item i = piece;
+        boolean kept = Store.saved(this, i);
+        out.add(new Pie.Slice(Glyph.RIBBON, kept ? Words.s("unkeep") : Words.s("keep"), new Runnable() {
+            public void run() {
+                toggleKept(i);
+            }
+        }));
+        out.add(new Pie.Slice(Glyph.LANGUAGE, Words.s("translate"), new Runnable() {
+            public void run() {
+                translate(i);
+            }
+        }));
+        out.add(new Pie.Slice(Glyph.OPEN, Words.s("in_browser"), new Runnable() {
+            public void run() {
+                view(i.link.length() > 0 ? i.link : i.talk);
+            }
+        }));
+        if (i.talk.length() > 0 && !i.talk.equals(i.link)) {
+            out.add(new Pie.Slice(Glyph.CHANNEL, Words.s("talk"), new Runnable() {
+                public void run() {
+                    view(i.talk);
+                }
+            }));
+        }
+        out.add(new Pie.Slice(Glyph.COPY, Words.s("copy"), new Runnable() {
+            public void run() {
+                menu(copyRows());
+            }
+        }));
+        out.add(new Pie.Slice(Glyph.SAVE, Words.s("save_as"), new Runnable() {
+            public void run() {
+                menu(formatRows(false));
+            }
+        }));
+        out.add(new Pie.Slice(Glyph.SHARE, Words.s("share"), new Runnable() {
+            public void run() {
+                menu(formatRows(true));
+            }
+        }));
+        out.add(new Pie.Slice(Glyph.SAFE, Words.s("to_journal"), new Runnable() {
+            public void run() {
+                toJournal();
+            }
+        }));
+        if (Item.BLOG.equals(i.source) && i.link.length() > 0) {
+            out.add(new Pie.Slice(Glyph.STREAM, Words.s("follow_site"), new Runnable() {
+                public void run() {
+                    follow(i.link);
+                }
+            }));
+        }
+        return out;
+    }
+
+    /** The doings as capsules under the piece's name: the first, keeping, filled. */
+    private View actions() {
+        Flow f = new Flow(this, Round.dp(8));
+        ArrayList<Pie.Slice> all = acts();
+        for (int k = 0; k < all.size(); k++) {
+            final Pie.Slice one = all.get(k);
+            f.addView(capsule(one.name, k == 0 && !Store.saved(this, piece), new View.OnClickListener() {
+                public void onClick(View v) {
+                    one.act.run();
+                }
+            }));
+        }
+        return f;
+    }
+
+    /** The doings as a ring at a point; held, the same finger may slide onto a slice. */
+    private void ring(float x, float y, boolean held) {
+        if (pie != null || piece == null) {
+            return;
+        }
+        int[] at = new int[2];
+        stage.getLocationOnScreen(at);
+        final Pie made = new Pie(this, x - at[0], y - at[1], "Magpie", acts(), new Pie.Gone() {
+            public void gone() {
+                pie = null;
+                pieFollow = false;
+            }
+        });
+        stage.addView(made, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT));
+        made.heldAt(x - at[0], y - at[1]);
+        made.open();
+        pie = made;
+        pieFollow = held;
+    }
+
+    // ------------------------------------------------------------------ what can be done
+
+    private void toggleKept(Item i) {
+        if (Store.saved(this, i)) {
+            Store.unsave(this, i);
+            flash(Words.s("unkept"));
+        } else {
+            Store.save(this, i, article != null && !article.blocks.isEmpty() ? article : null);
+            flash(Words.s("kept_now"));
+        }
+        if (READ.equals(front())) {
+            show(READ);
+        }
+    }
+
+    /** The page through the translator, in the browser; this window stays the original. */
+    /** The page through the translator, inside this window; a touch on the bar shows the original. */
+    private void translate(Item i) {
+        String link = i.link.length() > 0 ? i.link : i.talk;
+        Trace.note("translate: " + Feed.host(link));
+        webOriginal = link;
+        webTranslated = true;
+        go(WEB);
+    }
+
+    private String webAddress() {
+        return webTranslated ? Translate.through(webOriginal, Keep.into(this)) : webOriginal;
+    }
+
+    private View webScreen() {
+        if (web != null) {
+            web.destroy();
+        }
+        web = new android.webkit.WebView(this);
+        android.webkit.WebSettings ws = web.getSettings();
+        ws.setJavaScriptEnabled(true);
+        ws.setDomStorageEnabled(true);
+        ws.setLoadWithOverviewMode(true);
+        ws.setUseWideViewPort(true);
+        web.setBackgroundColor(Tone.onPaper(Tone.SURFACE));
+        web.setWebViewClient(new android.webkit.WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(android.webkit.WebView view, android.webkit.WebResourceRequest r) {
+                return false;
+            }
+        });
+        web.loadUrl(webAddress());
+        return web;
+    }
+
+    private void view(String link) {
+        if (link == null || link.length() == 0) {
+            return;
+        }
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(link)));
+        } catch (Throwable none) {
+            flash(Words.s("nothing_opens"));
+        }
+    }
+
+    private ArrayList<ArrayList<Bloom.Row>> copyRows() {
+        ArrayList<ArrayList<Bloom.Row>> groups = new ArrayList<ArrayList<Bloom.Row>>();
+        ArrayList<Bloom.Row> g = new ArrayList<Bloom.Row>();
+        g.add(new Bloom.Row(Glyph.OPEN, Words.s("copy_link"), null, false, new Bloom.Act() {
+            public boolean act(Bloom.Row row, Bloom b) {
+                clip(piece.title, piece.link.length() > 0 ? piece.link : piece.talk);
+                return true;
+            }
+        }));
+        if (article != null && !article.blocks.isEmpty()) {
+            g.add(new Bloom.Row(Glyph.COPY, Words.s("copy_text"), "md", false, new Bloom.Act() {
+                public boolean act(Bloom.Row row, Bloom b) {
+                    clip(article.title, article.markdown(null));
+                    return true;
+                }
+            }));
+        }
+        groups.add(g);
+        return groups;
+    }
+
+    private void clip(String label, String text) {
+        ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        cm.setPrimaryClip(ClipData.newPlainText(label, text));
+        flash(Words.s("copied"));
+    }
+
+    private ArrayList<ArrayList<Bloom.Row>> formatRows(final boolean share) {
+        ArrayList<ArrayList<Bloom.Row>> groups = new ArrayList<ArrayList<Bloom.Row>>();
+        ArrayList<Bloom.Row> g = new ArrayList<Bloom.Row>();
+        String[][] kinds = {{Export.MD, "Markdown", ".md"}, {Export.PDF, "PDF", ".pdf"}, {Export.ZIP, "ZIP", ".zip"}};
+        int[] marks = {Glyph.STREAM, Glyph.PAGE, Glyph.BOX};
+        for (int k = 0; k < kinds.length; k++) {
+            final String type = kinds[k][0];
+            g.add(new Bloom.Row(marks[k], kinds[k][1], kinds[k][2], false, new Bloom.Act() {
+                public boolean act(Bloom.Row row, Bloom b) {
+                    if (share) {
+                        shareAs(type);
+                    } else {
+                        saveAs(type);
+                    }
+                    return true;
+                }
+            }));
+        }
+        groups.add(g);
+        return groups;
+    }
+
+    private boolean readable() {
+        if (article == null || article.blocks.isEmpty()) {
+            flash(Words.s("not_yet_read"));
+            return false;
+        }
+        return true;
+    }
+
+    /** The system's own place picker asks where; the file is written once a place is chosen. */
+    private void saveAs(String type) {
+        if (!readable()) {
+            return;
+        }
+        savingType = type;
+        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType(type);
+        i.putExtra(Intent.EXTRA_TITLE, article.fileName() + Export.extension(type));
+        try {
+            startActivityForResult(i, SAVE_AS);
+        } catch (Throwable none) {
+            flash(Words.s("nothing_opens"));
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != SAVE_AS || result != RESULT_OK || data == null || data.getData() == null || article == null) {
+            return;
+        }
+        final Uri where = data.getData();
+        final String type = savingType;
+        final Article a = article;
+        flash(Words.s("saving"));
+        new Thread(new Runnable() {
+            public void run() {
+                String said;
+                try {
+                    OutputStream out = getContentResolver().openOutputStream(where);
+                    Export.write(getApplicationContext(), a, type, out);
+                    out.close();
+                    said = Words.s("saved");
+                    Trace.note("saved: " + Export.extension(type));
+                } catch (Throwable t) {
+                    said = Words.s("not_saved").replace("{why}", Net.why(t));
+                    Trace.note("save: " + Net.why(t));
+                }
+                final String s = said;
+                main.post(new Runnable() {
+                    public void run() {
+                        flash(s);
+                    }
+                });
+            }
+        }, "save").start();
+    }
+
+    /** The file made in the handing-out folder and given to whatever the person picks. */
+    private void shareAs(final String type) {
+        if (!readable()) {
+            return;
+        }
+        final Article a = article;
+        flash(Words.s("making"));
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    File f = new File(Handout.dir(getApplicationContext()), a.fileName() + Export.extension(type));
+                    FileOutputStream out = new FileOutputStream(f);
+                    Export.write(getApplicationContext(), a, type, out);
+                    out.close();
+                    final Uri u = Handout.uri(getApplicationContext(), f);
+                    main.post(new Runnable() {
+                        public void run() {
+                            Intent send = new Intent(Intent.ACTION_SEND);
+                            send.setType(type);
+                            send.putExtra(Intent.EXTRA_STREAM, u);
+                            send.putExtra(Intent.EXTRA_SUBJECT, a.title);
+                            send.setClipData(ClipData.newRawUri(a.title, u));
+                            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                            startActivity(Intent.createChooser(send, a.title));
+                        }
+                    });
+                } catch (final Throwable t) {
+                    Trace.note("share: " + Net.why(t));
+                    main.post(new Runnable() {
+                        public void run() {
+                            flash(Words.s("not_saved").replace("{why}", Net.why(t)));
+                        }
+                    });
+                }
+            }
+        }, "share").start();
+    }
+
+    /** The piece handed to the journal application as markdown, if it is on the phone and takes it. */
+    private void toJournal() {
+        if (!readable()) {
+            return;
+        }
+        Intent send = new Intent(Intent.ACTION_SEND);
+        send.setType("text/plain");
+        send.setPackage(Ways.get("journal"));
+        send.putExtra(Intent.EXTRA_SUBJECT, article.title);
+        send.putExtra(Intent.EXTRA_TEXT, article.markdown(null));
+        if (send.resolveActivity(getPackageManager()) == null) {
+            flash(Words.s("no_journal"));
+            Trace.note("journal: not on the phone, or takes nothing");
+            return;
+        }
+        startActivity(send);
+    }
+
+    /** A site followed: its list found behind the page and added to the blogs. */
+    private void follow(final String link) {
+        flash(Words.s("looking_list"));
+        new Thread(new Runnable() {
+            public void run() {
+                final Gather.Door d = Gather.door(link);
+                main.post(new Runnable() {
+                    public void run() {
+                        if (d.feed == null) {
+                            flash(Words.s("no_list"));
+                            return;
+                        }
+                        addBlog(d.address, d.feed.shown());
+                    }
+                });
+            }
+        }, "door").start();
+    }
+
+    private void addBlog(String address, String name) {
+        ArrayList<String> have = Gather.addresses(Keep.lists(this, Item.BLOG), new String[0]);
+        if (have.contains(address)) {
+            flash(Words.s("list_there"));
+            return;
+        }
+        have.add(address);
+        StringBuilder b = new StringBuilder();
+        for (String a : have) {
+            b.append(a).append('\n');
+        }
+        Keep.saveLists(this, Item.BLOG, b.toString());
+        flash(Words.s("list_added").replace("{name}", name));
+        Trace.note("follow: " + Feed.host(address));
+    }
+
+    // ------------------------------------------------------------------ a menu at the finger
+
+    private ArrayList<ArrayList<Bloom.Row>> itemRows(final Item i) {
+        ArrayList<ArrayList<Bloom.Row>> groups = new ArrayList<ArrayList<Bloom.Row>>();
+        ArrayList<Bloom.Row> g = new ArrayList<Bloom.Row>();
+        g.add(new Bloom.Row(Glyph.STREAM, Words.s("read_here"), null, false, new Bloom.Act() {
+            public boolean act(Bloom.Row row, Bloom b) {
+                open(i);
+                return true;
+            }
+        }));
+        g.add(new Bloom.Row(Glyph.OPEN, Words.s("in_browser"), null, false, new Bloom.Act() {
+            public boolean act(Bloom.Row row, Bloom b) {
+                view(i.link.length() > 0 ? i.link : i.talk);
+                return true;
+            }
+        }));
+        if (i.talk.length() > 0 && !i.talk.equals(i.link)) {
+            g.add(new Bloom.Row(Glyph.LANGUAGE, Words.s("talk"), null, false, new Bloom.Act() {
+                public boolean act(Bloom.Row row, Bloom b) {
+                    view(i.talk);
+                    return true;
+                }
+            }));
+        }
+        groups.add(g);
+        ArrayList<Bloom.Row> h = new ArrayList<Bloom.Row>();
+        final boolean kept = Store.saved(this, i);
+        h.add(new Bloom.Row(Glyph.RIBBON, kept ? Words.s("unkeep") : Words.s("keep"), null, false, new Bloom.Act() {
+            public boolean act(Bloom.Row row, Bloom b) {
+                if (kept) {
+                    Store.unsave(Main.this, i);
+                } else {
+                    Store.save(Main.this, i, null);
+                }
+                flash(kept ? Words.s("unkept") : Words.s("kept_now"));
+                show(front());
+                return true;
+            }
+        }));
+        h.add(new Bloom.Row(Glyph.COPY, Words.s("copy_link"), null, false, new Bloom.Act() {
+            public boolean act(Bloom.Row row, Bloom b) {
+                clip(i.title, i.link.length() > 0 ? i.link : i.talk);
+                return true;
+            }
+        }));
+        h.add(new Bloom.Row(Glyph.SHARE, Words.s("share_link"), null, false, new Bloom.Act() {
+            public boolean act(Bloom.Row row, Bloom b) {
+                Intent send = new Intent(Intent.ACTION_SEND);
+                send.setType("text/plain");
+                send.putExtra(Intent.EXTRA_SUBJECT, i.title);
+                send.putExtra(Intent.EXTRA_TEXT, i.title + "\n" + (i.link.length() > 0 ? i.link : i.talk));
+                startActivity(Intent.createChooser(send, i.title));
+                return true;
+            }
+        }));
+        groups.add(h);
+        return groups;
+    }
+
+    private void menu(ArrayList<ArrayList<Bloom.Row>> groups) {
+        menu(groups, false);
+    }
+
+    /** A menu at the finger; held open, the same finger may slide onto a row and let go there. */
+    private void menu(ArrayList<ArrayList<Bloom.Row>> groups, boolean held) {
+        if (bloom != null) {
+            bloom.dismiss();
+        }
+        int[] at = new int[2];
+        stage.getLocationOnScreen(at);
+        final Bloom made = new Bloom(this, downRawX - at[0], downRawY - at[1], groups, new Bloom.Gone() {
+            public void gone() {
+                bloom = null;
+                bloomFollow = false;
+            }
+        });
+        stage.addView(made, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT));
+        made.heldAt(downRawX, downRawY);
+        made.open();
+        bloom = made;
+        bloomFollow = held;
+    }
+
+    // ------------------------------------------------------------------ the shelf
+
+    private View shelfScreen() {
+        ScrollView[] holder = new ScrollView[1];
+        LinearLayout c = column(holder);
+        ArrayList<Store.Kept> all = Store.shelfAll(this);
+        head(c, Words.s("shelf"), Words.s("shelf_what"));
+        int n = 0;
+        ArrayList<Item> kept = new ArrayList<Item>();
+        for (Store.Kept k : all) {
+            c.addView(card(k.item), wideAt(n == 0 ? 18 : 10));
+            kept.add(k.item);
+            n++;
+        }
+        glossFor(kept, SHELF);
+        if (n == 0) {
+            c.addView(words(Letter.BODY_L, Words.s("shelf_empty"), Tone.ON_SURFACE_VARIANT), wideAt(24));
+        }
+        return holder[0];
+    }
+
+    // ------------------------------------------------------------------ settings
+
+    private View settingsScreen() {
+        ScrollView[] holder = new ScrollView[1];
+        LinearLayout c = column(holder);
+        head(c, Words.s("settings"), null);
+
+        c.addView(words(Letter.LABEL_L, Words.s("sources"), Tone.PRIMARY), wideAt(22));
+        String[] sources = {Item.SITE, Item.BOARD, Item.SMALL, Item.BLOG};
+        Flow f = new Flow(this, Round.dp(8));
+        for (final String s : sources) {
+            final boolean on = Keep.on(this, s);
+            f.addView(capsule((on ? "✓  " : "") + Item.name(s), on, new View.OnClickListener() {
+                public void onClick(View v) {
+                    Keep.setOn(Main.this, s, !on);
+                    show(SETTINGS);
+                }
+            }));
+        }
+        c.addView(f, wideAt(10));
+
+        c.addView(words(Letter.LABEL_L, Words.s("site_lists"), Tone.PRIMARY), wideAt(26));
+        for (final String a : Gather.addresses(Keep.lists(this, Item.SITE), Ways.list("site.lists"))) {
+            c.addView(row(a.replaceFirst("^https?://", ""), Words.s("remove"), new View.OnClickListener() {
+                public void onClick(View v) {
+                    ArrayList<String> have = Gather.addresses(Keep.lists(Main.this, Item.SITE), Ways.list("site.lists"));
+                    have.remove(a);
+                    Keep.saveLists(Main.this, Item.SITE, have.isEmpty() ? "-" : join(have, "\n"));
+                    show(SETTINGS);
+                }
+            }), wideAt(8));
+        }
+        c.addView(capsule(Words.s("add_list"), false, new View.OnClickListener() {
+            public void onClick(View v) {
+                askFor("site_list", "", Words.s("site_list_hint"), Glyph.STREAM);
+            }
+        }), wideAt(10));
+
+        c.addView(words(Letter.LABEL_L, Words.s("blogs"), Tone.PRIMARY), wideAt(26));
+        ArrayList<String> blogs = Gather.addresses(Keep.lists(this, Item.BLOG), new String[0]);
+        if (blogs.isEmpty()) {
+            c.addView(words(Letter.BODY_M, Words.s("blogs_none"), Tone.ON_SURFACE_VARIANT), wideAt(8));
+        }
+        for (final String a : blogs) {
+            c.addView(row(a.replaceFirst("^https?://", ""), Words.s("remove"), new View.OnClickListener() {
+                public void onClick(View v) {
+                    ArrayList<String> have = Gather.addresses(Keep.lists(Main.this, Item.BLOG), new String[0]);
+                    have.remove(a);
+                    Keep.saveLists(Main.this, Item.BLOG, join(have, "\n"));
+                    show(SETTINGS);
+                }
+            }), wideAt(8));
+        }
+        c.addView(capsule(Words.s("add_blog"), false, new View.OnClickListener() {
+            public void onClick(View v) {
+                askFor("blog", "", Words.s("blog_hint"), Glyph.STREAM);
+            }
+        }), wideAt(10));
+
+        c.addView(words(Letter.LABEL_L, Words.s("actions"), Tone.PRIMARY), wideAt(26));
+        Flow shape = new Flow(this, Round.dp(8));
+        final boolean ringOn = Keep.ring(this);
+        shape.addView(capsule((ringOn ? "" : "\u2713  ") + Words.s("actions_pills"), !ringOn, new View.OnClickListener() {
+            public void onClick(View v) {
+                Keep.saveRing(Main.this, false);
+                show(SETTINGS);
+            }
+        }));
+        shape.addView(capsule((ringOn ? "\u2713  " : "") + Words.s("actions_ring"), ringOn, new View.OnClickListener() {
+            public void onClick(View v) {
+                Keep.saveRing(Main.this, true);
+                show(SETTINGS);
+            }
+        }));
+        c.addView(shape, wideAt(10));
+        c.addView(words(Letter.BODY_M, Words.s("actions_ring_how"), Tone.ON_SURFACE_VARIANT), wideAt(8));
+
+        c.addView(words(Letter.LABEL_L, Words.s("translate_into"), Tone.PRIMARY), wideAt(26));
+        c.addView(row(Keep.into(this), Words.s("change"), new View.OnClickListener() {
+            public void onClick(View v) {
+                askFor("into", Keep.into(Main.this), Words.s("into_hint"), Glyph.LANGUAGE);
+            }
+        }), wideAt(8));
+        c.addView(capsule((glossing ? "\u2713  " : "") + Words.s("gloss"), glossing, new View.OnClickListener() {
+            public void onClick(View v) {
+                setGloss(!glossing);
+            }
+        }), wideAt(10));
+        c.addView(words(Letter.BODY_M, Words.s("gloss_how"), Tone.ON_SURFACE_VARIANT), wideAt(8));
+
+        c.addView(words(Letter.LABEL_L, Words.s("journal"), Tone.PRIMARY), wideAt(26));
+        c.addView(capsule(Words.s("journal_open"), false, new View.OnClickListener() {
+            public void onClick(View v) {
+                go(JOURNAL);
+            }
+        }), wideAt(10));
+        String version = "";
+        try {
+            version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Exception none) {
+            version = "";
+        }
+        c.addView(words(Letter.BODY_S, "Magpie " + version + "  ·  MIT", Tone.OUTLINE), wideAt(28));
+        return holder[0];
+    }
+
+    private static String join(List<String> parts, String by) {
+        StringBuilder b = new StringBuilder();
+        for (String p : parts) {
+            b.append(b.length() > 0 ? by : "").append(p);
+        }
+        return b.toString();
+    }
+
+    /** A setting as a row: what it is, and on its right what can be done with it. */
+    private View row(String what, String act, View.OnClickListener go) {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(Round.dp(16), Round.dp(10), Round.dp(8), Round.dp(10));
+        r.setBackground(Round.box(Tone.of(Tone.SURFACE_CONTAINER), Round.M));
+        TextView w = words(Letter.BODY_M, what, Tone.ON_SURFACE);
+        w.setMaxLines(2);
+        w.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        r.addView(w, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView a = Letter.set(new TextView(this), Letter.LABEL_L);
+        a.setText(act);
+        a.setTextColor(Tone.of(Tone.PRIMARY));
+        a.setPadding(Round.dp(12), Round.dp(8), Round.dp(12), Round.dp(8));
+        a.setBackground(Round.touch(null, Tone.of(Tone.PRIMARY), Round.FULL));
+        a.setOnClickListener(go);
+        r.addView(a);
+        return r;
+    }
+
+    private View journalScreen() {
+        ScrollView[] holder = new ScrollView[1];
+        LinearLayout c = column(holder);
+        head(c, Words.s("journal"), Words.s("journal_what"));
+        final String text = Trace.write();
+        Flow f = new Flow(this, Round.dp(8));
+        f.addView(capsule(Words.s("journal_copy"), true, new View.OnClickListener() {
+            public void onClick(View v) {
+                clip("journal", text);
+            }
+        }));
+        c.addView(f, wideAt(16));
+        TextView t = words(Letter.BODY_S, text, Tone.ON_SURFACE_VARIANT);
+        t.setTypeface(Typeface.MONOSPACE);
+        t.setTextIsSelectable(true);
+        c.addView(t, wideAt(16));
+        return holder[0];
+    }
+
+    // ------------------------------------------------------------------ the field
+
+    /** The field takes words: for a search when kind is null, otherwise for whatever kind names. */
+    private void askFor(String kind, String start, String hint, int mark) {
+        asking = kind;
+        ask.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+            | android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        if (kind == null) {
+            ask.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        }
+        ask.setText(start);
+        ask.setSelection(ask.getText().length());
+        ask.setHint(hint);
+        hereWord.setVisibility(View.GONE);
+        ask.setVisibility(View.VISIBLE);
+        hereMark.kind(mark);
+        blob.leaving(true);
+        keyboard(true);
+    }
+
+    private void endAsk() {
+        if (ask.getVisibility() != View.VISIBLE) {
+            return;
+        }
+        asking = null;
+        keyboard(false);
+        ask.setVisibility(View.GONE);
+        hereWord.setVisibility(View.VISIBLE);
+        plate();
+    }
+
+    private void commit() {
+        String typed = ask.getText().toString().trim();
+        String kind = asking;
+        endAsk();
+        if (kind == null) {
+            if (typed.length() > 0) {
+                String address = Feed.shared(typed);
+                if (address != null && typed.equals(address)) {
+                    Item i = new Item();
+                    i.source = Item.BLOG;
+                    i.link = address;
+                    i.id = address;
+                    open(i);
+                } else {
+                    search(typed);
+                }
+            }
+            return;
+        }
+        if ("into".equals(kind)) {
+            if (typed.matches("[a-zA-Z]{2,3}")) {
+                Keep.saveInto(this, typed.toLowerCase(java.util.Locale.ROOT));
+            }
+            redraw(SETTINGS);
+        } else if ("site_list".equals(kind)) {
+            if (typed.startsWith("http")) {
+                ArrayList<String> have = Gather.addresses(Keep.lists(this, Item.SITE), Ways.list("site.lists"));
+                if (!have.contains(typed)) {
+                    have.add(typed);
+                }
+                Keep.saveLists(this, Item.SITE, join(have, "\n"));
+            }
+            redraw(SETTINGS);
+        } else if ("blog".equals(kind)) {
+            String address = Feed.address(typed);
+            if (address == null && typed.matches("[\\w.-]+\\.[a-z]{2,}.*")) {
+                address = "https://" + typed;
+            }
+            if (address != null) {
+                follow(address);
+            }
+        }
+    }
+
+    private void keyboard(boolean up) {
+        InputMethodManager im = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (up) {
+            ask.requestFocus();
+            im.showSoftInput(ask, InputMethodManager.SHOW_IMPLICIT);
+        } else {
+            im.hideSoftInputFromWindow(ask.getWindowToken(), 0);
+            ask.clearFocus();
+        }
+    }
+
+    // ------------------------------------------------------------------ small things
+
+    /** A word in the bar for a moment, in place of where the window is. */
+    private void flash(String said) {
+        if (ask.getVisibility() == View.VISIBLE) {
+            return;
+        }
+        hereWord.setText(said);
+        hereWord.setTextColor(Tone.of(Tone.ON_SURFACE));
+        main.removeCallbacksAndMessages("flash");
+        main.postAtTime(new Runnable() {
+            public void run() {
+                hereWord.setTextColor(Tone.of(Tone.ON_SURFACE_VARIANT));
+                plate();
+            }
+        }, "flash", android.os.SystemClock.uptimeMillis() + 2600L);
+    }
+
+    /** How long ago, in the largest unit that is not nought. */
+    static String ago(long ms) {
+        long minutes = Math.max(0L, ms) / 60000L;
+        if (minutes < 2) {
+            return Words.s("ago_now");
+        }
+        if (minutes < 60) {
+            return Words.s("ago_min").replace("{n}", String.valueOf(minutes));
+        }
+        long hours = minutes / 60;
+        if (hours < 48) {
+            return Words.s("ago_hour").replace("{n}", String.valueOf(hours));
+        }
+        return Words.s("ago_day").replace("{n}", String.valueOf(hours / 24));
+    }
+}

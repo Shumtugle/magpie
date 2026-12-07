@@ -1,0 +1,37 @@
+# where things are fetched from, and the marks a page is read by
+# one to a line: a key, a tab, the value
+# {q} stands for the words looked for, {id} for one item's number
+
+# how the application introduces itself to a page, as a phone's browser would
+agent	Mozilla/5.0 (Linux; Android 15; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36
+
+# the technical site: its lists, its search page, and what an article's address looks like
+site.name	Habr
+site.lists	https://habr.com/ru/rss/flows/develop/articles/?fl=ru https://habr.com/ru/rss/flows/popsci/articles/?fl=ru
+site.search	https://habr.com/ru/search/?q={q}&target_type=posts&order=relevance
+site.article	^/(?:ru|en)/(?:companies/[^/]+/)?(?:articles|news|posts)/\d+/?$
+site.host	habr.com
+
+# the link board with an open search
+board.name	HN
+board.front	https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=40
+board.search	https://hn.algolia.com/api/v1/search?tags=story&hitsPerPage=30&query={q}
+board.talk	https://news.ycombinator.com/item?id={id}
+board.item	https://hn.algolia.com/api/v1/items/{id}
+
+# the small link board
+small.name	Lobsters
+small.front	https://lobste.rs/hottest.json
+small.search	https://lobste.rs/search?q={q}&what=stories&order=relevance
+small.story	^/s/[a-z0-9]{6}(?:/[^/?#]*)?/?$
+small.host	lobste.rs
+
+# the body of an article on a site whose page is known: host, a tab, the class its body carries
+body.habr.com	article-formatted-body
+
+# a page read through the translator: {host} with its dots as dashes, {path}, {to} the language
+gloss	https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl={to}&dt=t&q={q}
+translate	https://{host}.translate.goog{path}?_x_tr_sl=auto&_x_tr_tl={to}&_x_tr_hl={to}{query}
+
+# the journal application a find can be handed to
+journal	io.github.shumtugle.freud

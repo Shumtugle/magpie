@@ -1,0 +1,257 @@
+# a language for this application
+# fill the empty lines and load the file back
+
+module untitled
+
+# search
+search_hint	
+
+# all
+all	
+
+# 
+src_site	
+
+# 
+src_board	
+
+# 
+src_small	
+
+# blogs
+src_blog	
+
+# reading the sources
+reading	
+
+# read {t}
+read_at	
+
+# silent: {s}
+silent	
+
+# reading the sources for the first time
+first_read	
+
+# nothing gathered yet; the round button reads every source
+stream_empty	
+
+# {n} in talk
+talk_n	
+
+# kept
+kept	
+
+# searching
+searching	
+
+# found: {n}
+found_n	
+
+# nothing found here or at the sources that search
+found_none	
+
+# opening the page
+opening	
+
+# no words found on the page
+no_words	
+
+# the piece did not read here: {why}
+not_read	
+
+# in the browser
+in_browser	
+
+# a picture
+picture	
+
+# keep
+keep	
+
+# take off the shelf
+unkeep	
+
+# translation
+translate	
+
+# talk
+talk	
+
+# copy
+copy	
+
+# save
+save_as	
+
+# share
+share	
+
+# to the journal
+to_journal	
+
+# follow the site
+follow_site	
+
+# taken off the shelf
+unkept	
+
+# kept on the shelf
+kept_now	
+
+# nothing on the phone opens this
+nothing_opens	
+
+# copy the link
+copy_link	
+
+# copy the text
+copy_text	
+
+# copied
+copied	
+
+# the piece is not read yet
+not_yet_read	
+
+# saving
+saving	
+
+# saved
+saved	
+
+# not made: {why}
+not_saved	
+
+# making the file
+making	
+
+# the journal is not on the phone, or takes nothing yet
+no_journal	
+
+# looking for the site's list
+looking_list	
+
+# this site keeps no list that could be found
+no_list	
+
+# already followed
+list_there	
+
+# followed: {name}
+list_added	
+
+# read here
+read_here	
+
+# share the link
+share_link	
+
+# shelf
+shelf	
+
+# pieces kept with their whole text, readable without the network
+shelf_what	
+
+# nothing kept yet
+shelf_empty	
+
+# settings
+settings	
+
+# sources
+sources	
+
+# the site's lists
+site_lists	
+
+# remove
+remove	
+
+# add a list
+add_list	
+
+# a list's address
+site_list_hint	
+
+# blogs
+blogs	
+
+# none yet: a site's address finds its list by itself
+blogs_none	
+
+# add a site
+add_blog	
+
+# a site's address
+blog_hint	
+
+# what can be done with a piece
+actions	
+
+# capsules
+actions_pills	
+
+# Magpie
+actions_ring	
+
+# Magpie: a ring around the finger, opened by the spark beside the date, or by holding the round button and sliding onto a slice
+actions_ring_how	
+
+# translated; touch for the original
+web_translated	
+
+# the original; touch for the translation
+web_original	
+
+# translation into
+translate_into	
+
+# translate the cards
+gloss	
+
+# titles translated
+gloss_on	
+
+# titles as written
+gloss_off	
+
+# titles and the words under them are translated on the cards; the mark beside the shelf turns it off and on
+gloss_how	
+
+# change
+change	
+
+# a language, two letters: ru, en, fi
+into_hint	
+
+# journal
+journal	
+
+# open the journal
+journal_open	
+
+# what the application did, to send when something goes wrong
+journal_what	
+
+# copy the journal
+journal_copy	
+
+# no address in what was shared
+not_address	
+
+# {i} of {n}
+scale_where	
+
+# just now
+ago_now	
+
+# {n} min ago
+ago_min	
+
+# {n} h ago
+ago_hour	
+
+# {n} d ago
+ago_day	
+

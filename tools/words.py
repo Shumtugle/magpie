@@ -1,0 +1,137 @@
+# The interface's words, in English, keyed by a stable id.
+# This one table makes the English inside the source (Words.java, from Words.tmpl)
+# and the empty template a new language starts from (modules/template.txt).
+# Every language module in modules/ is filled by hand against that template;
+# this script says which keys a module still lacks.
+import os
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+
+W = [
+ ('search_hint', 'search'),
+ ('all', 'all'),
+ ('src_site', ''),
+ ('src_board', ''),
+ ('src_small', ''),
+ ('src_blog', 'blogs'),
+ ('reading', 'reading the sources'),
+ ('read_at', 'read {t}'),
+ ('silent', 'silent: {s}'),
+ ('first_read', 'reading the sources for the first time'),
+ ('stream_empty', 'nothing gathered yet; the round button reads every source'),
+ ('talk_n', '{n} in talk'),
+ ('kept', 'kept'),
+ ('searching', 'searching'),
+ ('found_n', 'found: {n}'),
+ ('found_none', 'nothing found here or at the sources that search'),
+ ('opening', 'opening the page'),
+ ('no_words', 'no words found on the page'),
+ ('not_read', 'the piece did not read here: {why}'),
+ ('in_browser', 'in the browser'),
+ ('picture', 'a picture'),
+ ('keep', 'keep'),
+ ('unkeep', 'take off the shelf'),
+ ('translate', 'translation'),
+ ('talk', 'talk'),
+ ('copy', 'copy'),
+ ('save_as', 'save'),
+ ('share', 'share'),
+ ('to_journal', 'to the journal'),
+ ('follow_site', 'follow the site'),
+ ('unkept', 'taken off the shelf'),
+ ('kept_now', 'kept on the shelf'),
+ ('nothing_opens', 'nothing on the phone opens this'),
+ ('copy_link', 'copy the link'),
+ ('copy_text', 'copy the text'),
+ ('copied', 'copied'),
+ ('not_yet_read', 'the piece is not read yet'),
+ ('saving', 'saving'),
+ ('saved', 'saved'),
+ ('not_saved', 'not made: {why}'),
+ ('making', 'making the file'),
+ ('no_journal', 'the journal is not on the phone, or takes nothing yet'),
+ ('looking_list', "looking for the site's list"),
+ ('no_list', 'this site keeps no list that could be found'),
+ ('list_there', 'already followed'),
+ ('list_added', 'followed: {name}'),
+ ('read_here', 'read here'),
+ ('share_link', 'share the link'),
+ ('shelf', 'shelf'),
+ ('shelf_what', 'pieces kept with their whole text, readable without the network'),
+ ('shelf_empty', 'nothing kept yet'),
+ ('settings', 'settings'),
+ ('sources', 'sources'),
+ ('site_lists', "the site's lists"),
+ ('remove', 'remove'),
+ ('add_list', 'add a list'),
+ ('site_list_hint', "a list's address"),
+ ('blogs', 'blogs'),
+ ('blogs_none', "none yet: a site's address finds its list by itself"),
+ ('add_blog', 'add a site'),
+ ('blog_hint', "a site's address"),
+ ('actions', 'what can be done with a piece'),
+ ('actions_pills', 'capsules'),
+ ('actions_ring', 'Magpie'),
+ ('actions_ring_how', 'Magpie: a ring around the finger, opened by the spark beside the date, or by holding the round button and sliding onto a slice'),
+ ('web_translated', 'translated; touch for the original'),
+ ('web_original', 'the original; touch for the translation'),
+ ('translate_into', 'translation into'),
+ ('gloss', 'translate the cards'),
+ ('gloss_on', 'titles translated'),
+ ('gloss_off', 'titles as written'),
+ ('gloss_how', 'titles and the words under them are translated on the cards; the mark beside the shelf turns it off and on'),
+ ('change', 'change'),
+ ('into_hint', 'a language, two letters: ru, en, fi'),
+ ('journal', 'journal'),
+ ('journal_open', 'open the journal'),
+ ('journal_what', 'what the application did, to send when something goes wrong'),
+ ('journal_copy', 'copy the journal'),
+ ('not_address', 'no address in what was shared'),
+ ('scale_where', '{i} of {n}'),
+ ('ago_now', 'just now'),
+ ('ago_min', '{n} min ago'),
+ ('ago_hour', '{n} h ago'),
+ ('ago_day', '{n} d ago'),
+]
+
+ids = [w[0] for w in W]
+assert len(ids) == len(set(ids))
+
+
+def jq(s):
+    return '"' + s.replace('\\', '\\\\').replace('"', '\\"') + '"'
+
+
+def rows(items):
+    out, line = [], "       "
+    for it in items:
+        piece = " " + it + ","
+        if len(line) + len(piece) > 98:
+            out.append(line)
+            line = "       "
+        line += piece
+    out.append(line)
+    return "\n".join(out)
+
+
+java = open(os.path.join(HERE, 'Words.tmpl')).read()
+java = java.replace('@@IDS@@', rows([jq(i) for i in ids]))
+java = java.replace('@@EN@@', "\n".join("        " + jq(w[1]) + "," for w in W))
+open(os.path.join(ROOT, 'src/io/github/shumtugle/magpie/Words.java'), 'w').write(java)
+
+head = "# a language for this application\n# fill the empty lines and load the file back\n\n"
+template = head + "module untitled\n\n" + "".join("# %s\n%s\t\n\n" % (e, k) for k, e in W)
+open(os.path.join(ROOT, 'modules/template.txt'), 'w').write(template)
+
+for name in sorted(os.listdir(os.path.join(ROOT, 'modules'))):
+    if not name.endswith('.txt') or name == 'template.txt':
+        continue
+    have = set()
+    for line in open(os.path.join(ROOT, 'modules', name), encoding='utf-8'):
+        if '\t' in line and not line.startswith('#'):
+            key, value = line.rstrip('\n').split('\t', 1)
+            if value.strip():
+                have.add(key.strip())
+    missing = [i for i in ids if i not in have]
+    print("%s: %d of %d%s" % (name, len(ids) - len(missing), len(ids),
+                              "" if not missing else ", missing " + " ".join(missing)))

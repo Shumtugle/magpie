@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Magpie &mdash; bright things from technical sites, carried home</title>
+<meta name="description" content="An Android reader that gathers technical articles from several sites into one stream, reads them in its own type, and keeps them as markdown, documents and archives.">
+<meta property="og:title" content="Magpie">
+<meta property="og:image" content="./img/icon.png">
+<link rel="icon" href="./img/icon.png">
+<style>
+:root{
+  /* The application's own roles: the tail's blue for the voice, its violet and
+     green beside it, and the bird's black and white underneath. */
+  --deep:#090f13; --night:#181c1f; --card:#1e2225; --high:#282d30;
+  --voice:#7ed0ff; --violet:#c8affb; --violet-box:#493777; --green:#6cd59f; --live:#5ceaa7;
+  --ink:#e0e6ea; --dim:#bbc2c7; --line:#3e484f; --outline:#828d95;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--deep);color:var(--ink);font:16px/1.65 Georgia,"Times New Roman",serif}
+a{color:var(--voice);text-decoration:none}
+.wrap{max-width:700px;margin:0 auto;padding:0 22px}
+header{background:var(--night);border-bottom:1px solid var(--line);padding:26px 0 44px;text-align:center}
+.eyebrow{font-family:system-ui,sans-serif;font-size:12.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--dim);margin:0 0 22px}
+.eyebrow b{color:var(--voice)}
+.mark{display:block;width:96px;height:96px;border-radius:23px;margin:0 auto 20px}
+/* What it carries glints now and then: the one moving thing on the page. */
+.mark path[fill="#F2B437"]{transform-box:fill-box;transform-origin:center;animation:glint 5s ease-in-out infinite}
+@keyframes glint{0%,80%,100%{transform:scale(1)}88%{transform:scale(1.25)}}
+@media (prefers-reduced-motion:reduce){.mark path{animation:none}}
+h1{margin:0;font-size:44px;font-weight:normal}
+.tag{color:var(--voice);font-style:italic;font-size:20px;margin:10px 0 0}
+.get a{display:inline-block;margin:22px 5px 8px;padding:11px 22px;border-radius:24px;font-family:system-ui,sans-serif;font-size:15px;border:1px solid var(--line)}
+.get a.solid{background:var(--violet-box);color:var(--ink);border-color:var(--violet-box)}
+.spec{color:var(--dim);font-family:system-ui,sans-serif;font-size:13px;margin:0}
+section{padding:44px 0;border-bottom:1px solid var(--line)}
+.label{font-family:system-ui,sans-serif;font-size:11.5px;letter-spacing:.17em;text-transform:uppercase;color:var(--outline);margin:0 0 6px}
+h2{font-size:27px;font-weight:normal;margin:0 0 18px}
+p{margin:0 0 15px}
+.quiet{color:var(--dim)}
+.demo{background:var(--night);border:1px solid var(--line);border-radius:24px;padding:18px 14px;max-width:380px;margin:24px auto 0;font-family:system-ui,sans-serif}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.chip{border:1px solid var(--line);background:none;color:var(--voice);border-radius:20px;padding:7px 14px;font-size:13px;cursor:pointer}
+.chip.on{background:var(--violet-box);border-color:var(--violet-box);color:#e9ddfd}
+.card{background:var(--card);border-radius:18px;padding:13px 16px;margin-bottom:9px;cursor:pointer}
+.card .top{display:flex;gap:8px;font-size:12px;color:var(--dim)}
+.card .top .src{font-weight:600}
+.card .top .ago{margin-left:auto;color:var(--live)}
+.card .t{font:17px/1.35 Georgia,serif;color:var(--ink);margin-top:4px}
+.card .foot{font-size:12px;color:var(--outline);margin-top:6px}
+.reader{display:none;background:#faf6f1;color:#1f2224;border-radius:18px;padding:16px;font:15px/1.5 Georgia,serif}
+.reader h3{font-weight:normal;font-size:20px;margin:0 0 10px}
+.reader .caps{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 12px;font-family:system-ui,sans-serif}
+.reader .caps span{border:1px solid #c6cdd3;border-radius:16px;padding:4px 10px;font-size:12px;color:#006083}
+.reader button{margin-top:10px}
+footer{padding:34px 0 56px;color:var(--dim);font-size:13.5px;font-family:system-ui,sans-serif;text-align:center}
+footer a{color:var(--dim)}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <p class="eyebrow">Magpie &middot; <b>v0.1.3</b> &middot; Android reader</p>
+  <svg class="mark" viewBox="18 18 72 72" role="img" aria-label="Magpie"><path fill="#E9E4D8" d="M0,0H108V108H0Z"/><path fill="#6E5A44" d="M43.80,73.45L78.00,70.30L78.36,72.82L44.16,76.06Z"/><path fill="#101317" d="M56.58,64.90L58.02,64.90L56.94,73.54L55.50,73.54Z"/><path fill="#101317" d="M61.26,65.08L62.70,65.08L61.98,73.18L60.54,73.18Z"/><path fill="#1E6E7E" d="M69.00,59.05L83.40,69.40L81.24,73.00L66.75,64.45Z"/><path fill="#4A3F8C" fill-opacity="0.85" d="M70.80,60.85L82.68,69.58L81.78,71.20L69.45,63.10Z"/><path fill="#101317" d="M72.37,61.56L71.76,62.87L70.84,64.05L69.63,65.05L68.17,65.87L66.48,66.47L64.60,66.85L62.60,66.99L60.50,66.89L58.37,66.55L56.26,65.98L54.22,65.20L52.30,64.22L50.55,63.07L49.01,61.78L47.71,60.38L46.70,58.89L45.99,57.37L45.61,55.85L45.55,54.36L45.83,52.94L46.44,51.63L47.36,50.45L48.57,49.45L50.03,48.63L51.72,48.03L53.60,47.65L55.60,47.51L57.70,47.61L59.83,47.95L61.94,48.52L63.98,49.30L65.90,50.28L67.65,51.43L69.19,52.72L70.49,54.12L71.50,55.61L72.21,57.13L72.59,58.65L72.65,60.14Z"/><path fill="#F6F4EF" d="M64.70,63.37L64.39,64.16L63.89,64.89L63.20,65.52L62.34,66.05L61.34,66.47L60.22,66.75L59.00,66.91L57.72,66.92L56.41,66.80L55.09,66.54L53.81,66.15L52.59,65.64L51.47,65.03L50.47,64.32L49.61,63.54L48.92,62.71L48.42,61.84L48.11,60.95L48.00,60.08L48.10,59.23L48.41,58.44L48.91,57.71L49.60,57.08L50.46,56.55L51.46,56.13L52.58,55.85L53.80,55.69L55.08,55.68L56.39,55.80L57.71,56.06L58.99,56.45L60.21,56.96L61.33,57.57L62.33,58.28L63.19,59.06L63.88,59.89L64.38,60.76L64.69,61.65L64.80,62.52Z"/><path fill="#1B2740" d="M51.45,51.40L53.23,50.73L55.00,50.25L56.78,49.96L58.54,49.83L60.28,49.88L61.99,50.09L63.66,50.47L65.29,51.01L66.86,51.69L68.38,52.53L69.82,53.51L71.19,54.63L72.48,55.88L73.67,57.26L74.77,58.77L75.75,60.40L74.29,60.94L72.79,61.36L71.25,61.66L69.67,61.84L68.08,61.88L66.48,61.78L64.87,61.54L63.26,61.13L61.67,60.56L60.09,59.82L58.54,58.91L57.02,57.81L55.54,56.51L54.12,55.02L52.75,53.32L51.45,51.40Z"/><path fill="#F6F4EF" d="M66.30,54.68L66.11,55.01L65.77,55.29L65.27,55.50L64.63,55.64L63.87,55.71L62.99,55.71L62.04,55.63L61.02,55.49L59.97,55.27L58.91,55.00L57.86,54.67L56.85,54.29L55.91,53.88L55.06,53.43L54.32,52.97L53.71,52.51L53.24,52.05L52.93,51.60L52.78,51.19L52.80,50.82L52.99,50.49L53.33,50.21L53.83,50.00L54.47,49.86L55.23,49.79L56.11,49.79L57.06,49.87L58.08,50.01L59.13,50.23L60.19,50.50L61.24,50.83L62.25,51.21L63.19,51.62L64.04,52.07L64.78,52.53L65.39,52.99L65.86,53.45L66.17,53.90L66.32,54.31Z"/><path fill="#101317" d="M44.25,48.70L52.35,41.05L61.35,48.70L52.80,56.80Z"/><path fill="#101317" d="M54.24,45.10L54.14,46.23L53.86,47.32L53.40,48.37L52.76,49.33L51.97,50.19L51.05,50.92L50.01,51.52L48.89,51.95L47.71,52.21L46.50,52.30L45.29,52.21L44.11,51.95L42.99,51.52L41.95,50.92L41.03,50.19L40.24,49.33L39.60,48.37L39.14,47.32L38.86,46.23L38.76,45.10L38.86,43.97L39.14,42.88L39.60,41.83L40.24,40.87L41.03,40.01L41.95,39.28L42.99,38.68L44.11,38.25L45.29,37.99L46.50,37.90L47.71,37.99L48.89,38.25L50.01,38.68L51.05,39.28L51.97,40.01L52.76,40.87L53.40,41.83L53.86,42.88L54.14,43.97Z"/><path fill="#101317" d="M39.75,43.75L32.55,46.18L39.75,47.98Z"/><path fill="#3A4250" d="M44.74,43.84L44.73,44.02L44.69,44.19L44.62,44.35L44.53,44.50L44.42,44.64L44.28,44.75L44.13,44.84L43.97,44.91L43.80,44.95L43.62,44.97L43.44,44.95L43.27,44.91L43.11,44.84L42.96,44.75L42.82,44.64L42.71,44.50L42.62,44.35L42.55,44.19L42.51,44.02L42.49,43.84L42.51,43.66L42.55,43.49L42.62,43.33L42.71,43.18L42.82,43.04L42.96,42.93L43.11,42.84L43.27,42.77L43.44,42.73L43.62,42.72L43.80,42.73L43.97,42.77L44.13,42.84L44.28,42.93L44.42,43.04L44.53,43.18L44.62,43.33L44.69,43.49L44.73,43.66Z"/><path fill="#F6F4EF" d="M43.76,43.48L43.75,43.54L43.74,43.61L43.71,43.66L43.68,43.72L43.64,43.77L43.59,43.81L43.53,43.84L43.48,43.87L43.41,43.88L43.35,43.89L43.29,43.88L43.22,43.87L43.17,43.84L43.11,43.81L43.06,43.77L43.02,43.72L42.99,43.66L42.96,43.61L42.95,43.54L42.94,43.48L42.95,43.42L42.96,43.35L42.99,43.30L43.02,43.24L43.06,43.19L43.11,43.15L43.17,43.12L43.22,43.09L43.29,43.08L43.35,43.08L43.41,43.08L43.48,43.09L43.53,43.12L43.59,43.15L43.64,43.19L43.68,43.24L43.71,43.30L43.74,43.35L43.75,43.42Z"/><path fill="#C9821C" fill-opacity="0.6" d="M31.11,41.86L32.45,46.10L36.69,47.44L32.45,48.78L31.11,53.02L29.77,48.78L25.53,47.44L29.77,46.10Z"/><path fill="#F2B437" d="M30.75,41.32L32.09,45.56L36.33,46.90L32.09,48.24L30.75,52.48L29.41,48.24L25.17,46.90L29.41,45.56Z"/><path fill="#FFF4D6" d="M32.10,46.90L32.08,47.11L32.03,47.32L31.95,47.51L31.84,47.69L31.70,47.85L31.54,47.99L31.36,48.10L31.17,48.18L30.96,48.23L30.75,48.25L30.54,48.23L30.33,48.18L30.14,48.10L29.96,47.99L29.80,47.85L29.66,47.69L29.55,47.51L29.47,47.32L29.42,47.11L29.40,46.90L29.42,46.69L29.47,46.48L29.55,46.29L29.66,46.11L29.80,45.95L29.96,45.81L30.14,45.70L30.33,45.62L30.54,45.57L30.75,45.55L30.96,45.57L31.17,45.62L31.36,45.70L31.54,45.81L31.70,45.95L31.84,46.11L31.95,46.29L32.03,46.48L32.08,46.69Z"/><path fill="#F2B437" fill-opacity="0.8" d="M34.80,37.45L35.18,38.87L36.60,39.25L35.18,39.63L34.80,41.05L34.42,39.63L33.00,39.25L34.42,38.87Z"/><path fill="#F2B437" fill-opacity="0.8" d="M26.70,52.66L27.01,53.79L28.14,54.10L27.01,54.41L26.70,55.54L26.39,54.41L25.26,54.10L26.39,53.79Z"/></svg>
+  <h1>Magpie</h1>
+  <p class="tag">Bright things from technical sites, carried home.</p>
+  <div class="get">
+    <a class="solid" href="https://github.com/Shumtugle/magpie/releases/download/v0.1.3/magpie-0.1.3.apk">Download the APK</a>
+    <a href="https://github.com/Shumtugle/magpie">View source</a>
+  </div>
+  <p class="spec">Android 8+ &middot; ~130 KB &middot; no libraries &middot; sideload</p>
+</div></header>
+
+<section><div class="wrap">
+  <p class="label">What it is for</p>
+  <h2>Ideas are scattered over many sites</h2>
+  <p>A Russian technical site writes about falling sand, a link board argues about it in English, a small board finds the paper behind it, and a blog nobody follows has the best picture. Magpie reads them all into one stream, newest first, and one piece once, however many places link to it.</p>
+  <p>Search goes to the sources that can search, and through what was already gathered, forgiving a typo. Touch a card and the piece opens on a light page in Magpie&rsquo;s own type, its pictures in place, its links live; a scale down the right edge goes through a long piece the way a ruler goes through a map.</p>
+  <div class="demo" aria-label="The stream, drawn in the page">
+    <div class="chips" id="chips"></div>
+    <div id="cards"></div>
+    <div class="reader" id="reader"></div>
+  </div>
+  <p class="quiet" style="text-align:center;font-family:system-ui,sans-serif;font-size:12.5px;margin-top:9px">Drawn in the page in the application&rsquo;s colours, with invented pieces. The chips filter; a card opens.</p>
+</div></section>
+
+<section><div class="wrap">
+  <p class="label">What it does with a piece</p>
+  <h2>Kept, shaped, handed on</h2>
+  <p>Copied as a link or as markdown. Saved, or shared, as markdown, as a document of pages with its pictures, or as an archive with the markdown and its pictures beside it. Put on the shelf whole, to read without the network. Handed to a journal application, if one is on the phone and takes it.</p>
+  <p>The doings stand as capsules under the name, or, if chosen in the settings, wait in a ring around the finger, opened by the spark beside the date or by holding the round button.</p>
+  <p>Translation is the simple kind for now: the page opens through a translator inside Magpie, and a touch on the bar shows the original. The cards in the stream show their titles and the words under them translated too; a mark beside the shelf turns that off and on. Translation on the phone itself, a paragraph at a time with the original a touch away, comes as a module later.</p>
+</div></section>
+
+<section><div class="wrap">
+  <p class="label">The name</p>
+  <h2>A magpie carries home whatever glitters</h2>
+  <p class="quiet">The mark is the bird on a branch, black and white with the blue and violet of its tail, holding something bright.</p>
+</div></section>
+
+<section><div class="wrap">
+  <p class="label">Permissions</p>
+  <h2>One</h2>
+  <p><strong>Internet</strong> &mdash; to read the sources and the pictures in what is read. No account of its own, no server, no telemetry.</p>
+  <p class="quiet">The APK is signed with one key. Its certificate&rsquo;s SHA-256:<br><code style="word-break:break-all;font-size:12.5px;color:var(--voice)">CB:58:BA:68:06:24:A2:1D:C0:6C:8A:7E:6B:E8:78:C1:A2:0A:9A:72:27:F3:34:B7:0F:03:A3:79:38:14:AA:33</code></p>
+  <p class="quiet">The decisions are the author&rsquo;s; the code, the mark and the words of the interface were written against them by <a href="https://claude.ai">Claude</a>.</p>
+</div></section>
+
+<footer><div class="wrap">
+  <a href="https://github.com/Shumtugle/magpie">Source</a> &middot; <a href="https://github.com/Shumtugle/magpie/blob/main/LICENSE">MIT</a> &middot; <a href="https://shumtugle.github.io">Shumtugle</a>
+</div></footer>
+
+<script>
+/* The stream as the application lays it: invented pieces, a chip per source with its count, newest first. */
+(function(){
+  var items=[
+    {s:"site",n:"Habr",t:"Sand that falls, in one byte a cell",a:"2 h ago",f:"",body:"Every cell is one byte, and the world is a cellular automaton. Sand falls down if it can, and sideways if it cannot."},
+    {s:"board",n:"HN",t:"Fluids in games are mostly bookkeeping",a:"3 h ago",f:"▲ 312   88 in talk",body:"Most of the code is not physics but its housekeeping: the order of the walk, buffers, sparse chunks."},
+    {s:"small",n:"Lobsters",t:"A tiny language in a weekend",a:"5 h ago",f:"▲ 40   12 in talk",body:"A stack, a dictionary and a loop are a language already; everything else is taste."},
+    {s:"blog",n:"Grid notes",t:"Hexagons, once more",a:"1 d ago",f:"",body:"Axial coordinates keep two of the three cube coordinates; the third is implied."}
+  ];
+  var role={site:"var(--green)",board:"var(--voice)",small:"var(--violet)",blog:"var(--dim)"};
+  var only="";
+  var chips=document.getElementById("chips"),cards=document.getElementById("cards"),reader=document.getElementById("reader");
+  function draw(){
+    chips.innerHTML="";cards.innerHTML="";reader.style.display="none";cards.style.display="block";
+    [["","all"],["site","Habr"],["board","HN"],["small","Lobsters"],["blog","blogs"]].forEach(function(c){
+      var n=items.filter(function(i){return !c[0]||i.s===c[0];}).length;
+      var b=document.createElement("button");b.className="chip"+(only===c[0]?" on":"");b.textContent=c[1]+"  "+n;
+      b.onclick=function(){only=c[0];draw();};chips.appendChild(b);
+    });
+    items.filter(function(i){return !only||i.s===only;}).forEach(function(i){
+      var d=document.createElement("div");d.className="card";
+      d.innerHTML='<div class="top"><span class="src" style="color:'+role[i.s]+'"></span><span class="ago"></span></div><div class="t"></div>'+(i.f?'<div class="foot"></div>':'');
+      d.querySelector(".src").textContent=i.n;d.querySelector(".ago").textContent=i.a;d.querySelector(".t").textContent=i.t;
+      if(i.f)d.querySelector(".foot").textContent=i.f;
+      d.onclick=function(){open(i);};cards.appendChild(d);
+    });
+  }
+  function open(i){
+    cards.style.display="none";reader.style.display="block";
+    reader.innerHTML='<div style="font:12px system-ui;color:'+role[i.s]+'"></div><h3></h3><div class="caps"><span>keep</span><span>translation</span><span>copy</span><span>save</span><span>share</span></div><p></p><button class="chip">back</button>';
+    reader.firstChild.textContent=i.n;reader.querySelector("h3").textContent=i.t;reader.querySelector("p").textContent=i.body;
+    reader.querySelector("button").onclick=draw;
+  }
+  draw();
+})();
+</script>
+</body>
+</html>

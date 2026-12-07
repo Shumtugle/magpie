@@ -1,0 +1,256 @@
+# a language for this application
+# fill the empty lines and load the file back
+
+module Русский
+
+# search
+search_hint	Искать
+
+# all
+all	Всё
+
+# Habr
+src_site	Хабр
+
+# HN
+src_board	HN
+
+# Lobsters
+src_small	Lobsters
+
+# blogs
+src_blog	Блоги
+
+# reading the sources
+reading	Читаю источники
+
+# read {t}
+read_at	Прочитано {t}
+
+# silent: {s}
+silent	Молчат: {s}
+
+# reading the sources for the first time
+first_read	Читаю источники в первый раз
+
+# nothing gathered yet; the round button reads every source
+stream_empty	Пока ничего не собрано: круглая кнопка читает все источники
+
+# {n} in talk
+talk_n	обсуждение: {n}
+
+# kept
+kept	отложено
+
+# searching
+searching	Ищу
+
+# found: {n}
+found_n	Найдено: {n}
+
+# nothing found here or at the sources that search
+found_none	Ничего не нашлось ни здесь, ни в источниках с поиском
+
+# opening the page
+opening	Открываю страницу
+
+# no words found on the page
+no_words	на странице не нашлось текста
+
+# the piece did not read here: {why}
+not_read	Здесь статья не прочиталась: {why}
+
+# in the browser
+in_browser	В браузере
+
+# a picture
+picture	рисунок
+
+# keep
+keep	Отложить
+
+# take off the shelf
+unkeep	Убрать с полки
+
+# translation
+translate	Перевод
+
+# talk
+talk	Обсуждение
+
+# copy
+copy	Копировать
+
+# save
+save_as	Сохранить
+
+# share
+share	Поделиться
+
+# to the journal
+to_journal	В Freud
+
+# follow the site
+follow_site	Следить за сайтом
+
+# taken off the shelf
+unkept	Убрано с полки
+
+# kept on the shelf
+kept_now	Отложено на полку
+
+# nothing on the phone opens this
+nothing_opens	На телефоне нечем это открыть
+
+# copy the link
+copy_link	Копировать ссылку
+
+# copy the text
+copy_text	Копировать текст
+
+# copied
+copied	Скопировано
+
+# the piece is not read yet
+not_yet_read	Статья ещё не прочитана
+
+# saving
+saving	Сохраняю
+
+# saved
+saved	Сохранено
+
+# not made: {why}
+not_saved	Не получилось: {why}
+
+# making the file
+making	Готовлю файл
+
+# the journal is not on the phone, or takes nothing yet
+no_journal	Freud не установлен или пока ничего не принимает
+
+# looking for the site's list
+looking_list	Ищу ленту сайта
+
+# this site keeps no list that could be found
+no_list	У этого сайта не нашлось ленты
+
+# already followed
+list_there	Уже в блогах
+
+# followed: {name}
+list_added	В блогах: {name}
+
+# read here
+read_here	Читать здесь
+
+# share the link
+share_link	Поделиться ссылкой
+
+# shelf
+shelf	Полка
+
+# pieces kept with their whole text, readable without the network
+shelf_what	Отложенные статьи, целиком, читаются без сети
+
+# nothing kept yet
+shelf_empty	Пока ничего не отложено
+
+# settings
+settings	Настройки
+
+# sources
+sources	Источники
+
+# Habr's lists
+site_lists	Ленты Хабра
+
+# remove
+remove	Убрать
+
+# add a list
+add_list	Добавить ленту
+
+# a list's address
+site_list_hint	Адрес ленты
+
+# blogs
+blogs	Блоги
+
+# none yet: a site's address finds its list by itself
+blogs_none	Пока нет: по адресу сайта лента найдётся сама
+
+# add a site
+add_blog	Добавить сайт
+
+# a site's address
+blog_hint	Адрес сайта
+
+# translation into
+translate_into	Перевод на язык
+
+# change
+change	Изменить
+
+# translate the cards
+gloss	Переводить карточки
+
+# titles translated
+gloss_on	Заголовки переведены
+
+# titles as written
+gloss_off	Заголовки в оригинале
+
+# titles and the words under them are translated on the cards; the mark beside the shelf turns it off and on
+gloss_how	Заголовки и аннотации на карточках переводятся; значок рядом с полкой включает и выключает перевод
+
+# a language, two letters: ru, en, fi
+into_hint	Язык двумя буквами: ru, en, fi
+
+# journal
+journal	Журнал
+
+# open the journal
+journal_open	Открыть журнал
+
+# what the application did, to send when something goes wrong
+journal_what	Что делало приложение — отправить, если что-то пошло не так
+
+# copy the journal
+journal_copy	Скопировать журнал
+
+# no address in what was shared
+not_address	В присланном нет адреса
+
+# {i} of {n}
+scale_where	{i} из {n}
+
+# just now
+ago_now	только что
+
+# {n} min ago
+ago_min	{n} мин назад
+
+# {n} h ago
+ago_hour	{n} ч назад
+
+# {n} d ago
+ago_day	{n} дн. назад
+
+# what can be done with a piece
+actions	Действия со статьёй
+
+# capsules
+actions_pills	Пилюли
+
+# Magpie
+actions_ring	Magpie
+
+# Magpie: a ring around the finger, opened by the spark beside the date, or by holding the round button and sliding onto a slice
+actions_ring_how	Magpie — круг вокруг пальца: открывается искрой рядом с датой или долгим нажатием на круглую кнопку, дальше палец скользит на нужный сектор
+
+# translated; touch for the original
+web_translated	Перевод — коснись, будет оригинал
+
+# the original; touch for the translation
+web_original	Оригинал — коснись, будет перевод

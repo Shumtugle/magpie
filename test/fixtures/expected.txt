@@ -1,0 +1,16 @@
+# what the probe expects to read from the samples, one to a line: a key, a tab, the words
+found.title	Как немножко обмануть физику
+title	Песок на клеточном автомате
+title.short	Песок на автомате
+title.first	Песок
+aside	Реклама
+link.words	клеточный автомат
+item	Вниз
+quote	Лучшая
+nbsp	стороны по
+talk	Комментарии 42
+heading	Правила
+gloss.second	Доказательство в коде
+gloss.third	Маленький
+spell	Щётка и я
+file.name	pesok-na-kletochnom-avtomate

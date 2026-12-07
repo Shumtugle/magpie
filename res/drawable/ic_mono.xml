@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The bird in one ink, for themed icons: the white of it left out, the spark whole. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFF"
+        android:fillAlpha="0.5"
+        android:pathData="M43.80,73.45L78.00,70.30L78.36,72.82L44.16,76.06Z" />
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M56.58,64.90L58.02,64.90L56.94,73.54L55.50,73.54Z" />
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M61.26,65.08L62.70,65.08L61.98,73.18L60.54,73.18Z" />
+    <path android:fillColor="#FFFFFF"
+        android:fillAlpha="0.7"
+        android:pathData="M69.00,59.05L83.40,69.40L81.24,73.00L66.75,64.45Z" />
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M72.37,61.56L71.76,62.87L70.84,64.05L69.63,65.05L68.17,65.87L66.48,66.47L64.60,66.85L62.60,66.99L60.50,66.89L58.37,66.55L56.26,65.98L54.22,65.20L52.30,64.22L50.55,63.07L49.01,61.78L47.71,60.38L46.70,58.89L45.99,57.37L45.61,55.85L45.55,54.36L45.83,52.94L46.44,51.63L47.36,50.45L48.57,49.45L50.03,48.63L51.72,48.03L53.60,47.65L55.60,47.51L57.70,47.61L59.83,47.95L61.94,48.52L63.98,49.30L65.90,50.28L67.65,51.43L69.19,52.72L70.49,54.12L71.50,55.61L72.21,57.13L72.59,58.65L72.65,60.14ZM54.24,45.10L54.14,46.23L53.86,47.32L53.40,48.37L52.76,49.33L51.97,50.19L51.05,50.92L50.01,51.52L48.89,51.95L47.71,52.21L46.50,52.30L45.29,52.21L44.11,51.95L42.99,51.52L41.95,50.92L41.03,50.19L40.24,49.33L39.60,48.37L39.14,47.32L38.86,46.23L38.76,45.10L38.86,43.97L39.14,42.88L39.60,41.83L40.24,40.87L41.03,40.01L41.95,39.28L42.99,38.68L44.11,38.25L45.29,37.99L46.50,37.90L47.71,37.99L48.89,38.25L50.01,38.68L51.05,39.28L51.97,40.01L52.76,40.87L53.40,41.83L53.86,42.88L54.14,43.97ZM44.25,48.70L52.35,41.05L61.35,48.70L52.80,56.80ZM39.75,43.75L32.55,46.18L39.75,47.98Z" />
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M30.75,41.32L32.09,45.56L36.33,46.90L32.09,48.24L30.75,52.48L29.41,48.24L25.17,46.90L29.41,45.56Z" />
+</vector>

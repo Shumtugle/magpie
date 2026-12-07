@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/">
+<channel>
+  <title>Link board: front page</title>
+  <atom:link href="https://board.example/rss" rel="self" type="application/rss+xml" />
+  <link>https://board.example/</link>
+  <description>Links people sent today</description>
+  <image><title>NOT THE TITLE</title><url>https://board.example/i.png</url></image>
+  <item>
+    <title>Falling sand on a phone, in 300 lines</title>
+    <link>https://blog.example/sand?utm_source=board&amp;utm_medium=rss</link>
+    <pubDate>Mon, 07 Dec 2026 06:12:00 +0000</pubDate>
+    <comments>https://board.example/item?id=41001</comments>
+    <description><![CDATA[<a href="https://board.example/item?id=41001">Comments</a>]]></description>
+  </item>
+  <item>
+    <title>Why water in games &amp;amp; physics disagree</title>
+    <link>https://essays.example/water/</link>
+    <pubDate>Sun, 6 Dec 2026 18:00:00 GMT</pubDate>
+    <comments>https://board.example/item?id=41002</comments>
+    <dc:creator>someone</dc:creator>
+    <content:encoded><![CDATA[<p>Cells, not <b>equations</b>.</p><p>A second&nbsp;paragraph.</p>]]></content:encoded>
+  </item>
+  <item>
+    <title>Old clocks: EST zone</title>
+    <link>https://clock.example/a</link>
+    <pubDate>Sun, 06 Dec 2026 20:30:00 EST</pubDate>
+    <guid isPermaLink="false">tag:clock.example,2026:a</guid>
+  </item>
+  <item>
+    <title>Guid is the link</title>
+    <guid>https://guid.example/post/7</guid>
+    <pubDate>06 Dec 26 10:00 +0200</pubDate>
+    <description>&lt;p&gt;Escaped &lt;em&gt;twice&lt;/em&gt; &amp;amp; done&lt;/p&gt;</description>
+  </item>
+</channel>
+</rss>

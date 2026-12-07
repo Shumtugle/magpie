@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns="http://purl.org/rss/1.0/" xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <channel rdf:about="https://old.example/">
+    <title>Old style list</title>
+    <link>https://old.example/</link>
+    <description>RSS one point oh</description>
+  </channel>
+  <item rdf:about="https://old.example/one">
+    <title>First of the old</title>
+    <link>https://old.example/one</link>
+    <dc:date>2026-12-05T07:00:00Z</dc:date>
+  </item>
+  <item rdf:about="https://old.example/two">
+    <title>Second of the old</title>
+    <link>https://old.example/two</link>
+    <dc:date>2026-12-04</dc:date>
+  </item>
+</rdf:RDF>

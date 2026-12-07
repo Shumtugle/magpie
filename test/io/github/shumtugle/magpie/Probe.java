@@ -1,0 +1,170 @@
+package io.github.shumtugle.magpie;
+import java.util.*;
+import java.io.*;
+import java.nio.file.*;
+/** Everything that runs without a phone: lists, sources, search pages, pages read for their piece, markdown, the archive, the translator's address. */
+public class Probe {
+  static int fails = 0;
+  static void check(String what, boolean ok){ System.out.println((ok?"  ok   ":"  FAIL ")+what); if(!ok)fails++; }
+  static String raw(String n) throws Exception { return new String(Files.readAllBytes(Paths.get("test/fixtures/" + n)), "UTF-8"); }
+  /** A sample with the hosts of ways.txt put in place of their marks. */
+  static String fx(String n) throws Exception { return raw(n).replace("{site.host}", Ways.get("site.host")).replace("{small.host}", Ways.get("small.host")); }
+  static final Map<String, String> E = new HashMap<String, String>();
+  /** The words a check expects, kept beside the samples they come from. */
+  static String e(String key) { String v = E.get(key); if (v == null) throw new IllegalArgumentException("no expected words: " + key); return v; }
+  static Article.Block first(Article a, int kind){ for (Article.Block b : a.blocks) if (b.kind == kind) return b; return null; }
+  public static void main(String[] x) throws Exception {
+    Ways.read(new FileInputStream(System.getProperty("tree", "magpie") + "/assets/ways.txt"));
+    for (String line : raw("expected.txt").split("\n")) {
+      int tab = line.indexOf('\t');
+      if (line.startsWith("#") || tab < 0) continue;
+      E.put(line.substring(0, tab), line.substring(tab + 1).trim());
+    }
+    String site = "https://" + Ways.get("site.host");
+    String small = "https://" + Ways.get("small.host");
+
+    System.out.println("the link board");
+    ArrayList<Item> board = Sources.fromBoard(fx("board.json"));
+    check("two stories, one without a title left out: " + board.size(), board.size() == 2);
+    Item s = board.get(0);
+    check("link without the counter's marks: " + s.link, s.link.equals("https://blog.example/sand"));
+    check("talk on the board: " + s.talk, s.talk.equals(Ways.get("board.talk").replace("{id}", "41001")));
+    check("points, talk, moment: " + s.points + " " + s.comments + " " + s.when, s.points == 312 && s.comments == 88 && s.when == 1796623920000L);
+    Item ask = board.get(1);
+    check("a question has no link and carries its words: " + ask.summary, ask.link.length() == 0 && ask.summary.equals("I keep a list & want more."));
+    Article q = Gather.fromWords(ask);
+    check("a question read from its words: " + q.blocks.size() + " " + (q.blocks.isEmpty() ? "" : q.blocks.get(0).text), q.blocks.size() == 1 && q.blocks.get(0).text.equals("I keep a list & want more."));
+    check("its link is its talk: " + q.link, q.link.equals(ask.talk));
+
+    System.out.println("the small board");
+    ArrayList<Item> lob = Sources.fromSmallBoard(fx("small.json"));
+    check("two stories: " + lob.size(), lob.size() == 2);
+    check("talk and link: " + lob.get(0).talk + " " + lob.get(0).link, lob.get(0).talk.equals(small + "/s/abc123/a_tiny_forth") && lob.get(0).link.equals("https://forth.example/tiny"));
+    check("submitter as a name or as a record: " + lob.get(0).author + ", " + lob.get(1).author, lob.get(0).author.equals("dan") && lob.get(1).author.equals("eve"));
+    check("a text post's words: " + lob.get(1).summary, lob.get(1).summary.equals("Tell us & share.") && lob.get(1).link.length() == 0);
+    check("moment with an offset: " + lob.get(0).when, lob.get(0).when == Feed.when("2026-12-06T16:00:00Z"));
+
+    System.out.println("a list");
+    Feed f = Feed.parse(fx("rss2.xml"), "https://board.example/rss");
+    ArrayList<Item> fromList = Sources.fromList(f, Item.BLOG);
+    check("entries as found things: " + fromList.size(), fromList.size() == 4);
+    check("the counter's marks gone: " + fromList.get(0).link, fromList.get(0).link.equals("https://blog.example/sand"));
+    check("the list's name as where it is from: " + fromList.get(0).from, fromList.get(0).from.equals("Link board: front page"));
+    check("an article's number from its address", Sources.numberIn(site + "/ru/articles/1113386/").equals("1113386"));
+    check("a read-more link taken off a summary", Feed.prose("<![CDATA[<p>Words here.</p> <a href=\"https://x.example/1#cut\">Read on</a>]]>").equals("Words here."));
+
+    System.out.println("together");
+    List<List<Item>> both = new ArrayList<List<Item>>();
+    both.add(fromList);
+    both.add(board);
+    ArrayList<Item> merged = Sources.merge(both);
+    int sand = 0;
+    for (Item i : merged) if (i.link.equals("https://blog.example/sand")) sand++;
+    check("one piece from two sources is one: " + sand, sand == 1);
+    Item one = null;
+    for (Item i : merged) if (i.link.equals("https://blog.example/sand")) one = i;
+    check("and takes the other's points and talk: " + one.points + " " + one.talk, one.points == 312 && one.talk.length() > 0);
+    check("newest first", merged.get(0).when >= merged.get(1).when);
+    ArrayList<Item> near = Sources.local(merged, "fallnig sadn");
+    check("searched on the phone, swapped letters forgiven: " + near.size(), near.size() == 1);
+    check("every word must be found", Sources.local(merged, "falling unicorn").isEmpty());
+
+    System.out.println("a search page");
+    ArrayList<Item> found = Sources.fromSearchPage(fx("site-search.html"), site + "/ru/search/?q=x", Ways.get("site.article"), Item.SITE);
+    for (Item i : found) System.out.println("    " + i.link + "  [" + i.title + "]");
+    check("two articles, each once, by the shape of their address: " + found.size(), found.size() == 2);
+    check("the title is the longest words, not 'read on': " + found.get(0).title, found.get(0).title.equals(e("found.title")));
+    check("a company's article too, its marks off: " + found.get(1).link, found.get(1).link.equals(site + "/ru/companies/someco/articles/998877/"));
+
+    System.out.println("a known site's page");
+    Article h = Page.read(fx("site-article.html"), site + "/ru/articles/1113386/");
+    for (Article.Block b : h.blocks) System.out.println("    [" + b.kind + "/" + b.level + (b.number > 0 ? "#" + b.number : "") + "] " + (b.kind == Article.PICTURE ? b.src : b.text.replace("\n", "\\n")));
+    check("title from the heading: " + h.title, h.title.equals(e("title")));
+    check("moment and language: " + h.when + " " + h.lang, h.when == Feed.when("2026-12-05T09:30:00Z") && h.lang.equals("ru"));
+    check("nothing from the sidebar, the footer or the script", !h.plain().contains(e("aside")) && !h.plain().contains("©") && !h.plain().contains("not text"));
+    Article.Block p0 = h.blocks.get(0);
+    check("first paragraph with its link over the right words: " + p0.links.size(), p0.links.size() == 1 && p0.text.substring(p0.links.get(0).from, p0.links.get(0).to).equals(e("link.words")));
+    Article.Block pic = first(h, Article.PICTURE);
+    check("the lazy picture's real address: " + (pic == null ? "-" : pic.src), pic != null && pic.src.equals("https://pictures.example/upload/sand.webp"));
+    int pics = 0; for (Article.Block b : h.blocks) if (b.kind == Article.PICTURE) pics++;
+    check("the counter's pixel is no picture: " + pics, pics == 1);
+    Article.Block hd = first(h, Article.HEAD);
+    check("a heading of the second rank: " + (hd == null ? "-" : hd.text + " " + hd.level), hd != null && hd.level == 2);
+    Article.Block item = first(h, Article.ITEM);
+    check("an ordered list, numbered, a paragraph inside an item kept as the item: " + (item == null ? "-" : item.number + " " + item.text), item != null && item.number == 1 && item.text.equals(e("item")));
+    Article.Block code = first(h, Article.CODE);
+    check("code keeps its lines and indent", code != null && code.text.contains("\n    move(x, y, x, y + 1);\n"));
+    Article.Block quote = first(h, Article.QUOTE);
+    check("a quotation: " + (quote == null ? "-" : quote.text), quote != null && quote.text.startsWith(e("quote")));
+    check("a non-breaking space read as a space", h.plain().contains(e("nbsp")));
+    check("the comments link is outside the body", !h.plain().contains(e("talk")));
+
+    System.out.println("an unknown site's page");
+    Article b = Page.read(fx("blog-article.html"), "https://grid.example/2026/hex-again/");
+    for (Article.Block k : b.blocks) System.out.println("    [" + k.kind + "/" + k.level + "] " + k.text);
+    check("title and author: " + b.title + " / " + b.author, b.title.equals("Hexagons again") && b.author.equals("Grid Author"));
+    check("the body is the paragraphs, not the sidebar or the related posts", b.plain().contains("Axial coordinates") && !b.plain().contains("newsletter") && !b.plain().contains("Related:") && !b.plain().contains("Copyright"));
+    check("no menu", !b.plain().contains("About"));
+    Article.Block withLinks = null; for (Article.Block k : b.blocks) if (k.links.size() > 0) withLinks = k;
+    check("an anchor on the page is no link, a short address is read against the page", withLinks != null && withLinks.links.size() == 1 && withLinks.links.get(0).href.equals("https://grid.example/2026/older/"));
+    int nested = 0; for (Article.Block k : b.blocks) if (k.kind == Article.ITEM && k.level == 2) nested++;
+    check("a list inside a list is one deeper: " + nested, nested == 1);
+    check("a table as rows of cells", b.plain().contains("E · +1"));
+
+    System.out.println("the top of a body");
+    Article t = Page.read("<html><head><title>Avent of Go</title></head><body><article><p>2026-12-07</p><h2>Avent of Go: //go:inline</h2><p>Short lead.</p><p>go golang</p><p>" + "Inlining is a key optimisation because it lets a compiler see beyond the function as written, and more. ".substring(0) + "</p></article></body></html>", "https://d.example/a");
+    t.title = "Avent of Go: //go:inline";
+    Page.trimHead(t);
+    for (Article.Block k : t.blocks) System.out.println("    [" + k.kind + "] " + k.text);
+    check("a lone date and the name again taken off the top: " + t.blocks.get(0).text, t.blocks.get(0).text.equals("Short lead."));
+    Article keep = new Article(); keep.title = "X";
+    Article.Block body1 = new Article.Block(); body1.text = "This paragraph is long enough to count as the body of the piece, well over eighty letters long."; keep.blocks.add(body1);
+    Article.Block late = new Article.Block(); late.text = "2026-12-07"; keep.blocks.add(late);
+    Page.trimHead(keep);
+    check("a date after the body has begun stays", keep.blocks.size() == 2);
+
+    System.out.println("markdown and the archive");
+    String md = h.markdown(null);
+    System.out.println(md.substring(0, Math.min(md.length(), 600)));
+    check("the name first, then where it came from", md.startsWith("# " + e("title.first")) && md.contains("<" + site + "/ru/articles/1113386/>"));
+    check("links as markdown links", md.contains("[" + e("link.words") + "](https://en.example/wiki/Cellular_automaton)"));
+    check("code fenced, list numbered, heading ranked, quotation marked", md.contains("```\nif (empty") && md.contains("1. " + e("item")) && md.contains("### " + e("heading")) && md.contains("> " + e("quote")));
+    check("a picture by its address", md.contains("](https://pictures.example/upload/sand.webp)"));
+    check("a file name in Latin letters: " + h.fileName(), h.fileName().equals(e("file.name")));
+    Map<String, String> local = new HashMap<String, String>();
+    local.put(pic.src, "pictures/01.webp");
+    check("in the archive the picture points at its file", h.markdown(local).contains("](pictures/01.webp)"));
+    Article again = Article.of(h.json());
+    check("kept and read back the same: " + again.blocks.size(), again.markdown(null).equals(md));
+
+    System.out.println("the translator");
+    String way = Ways.get("translate");
+    String t1 = Translate.through("https://my-site.example.com/a/b?x=1", "ru");
+    check("host with its dashes doubled and dots made dashes: " + t1, t1.equals(way.replace("{host}", "my--site-example-com").replace("{path}", "/a/b").replace("{to}", "ru").replace("{query}", "&x=1")));
+    check("a bare host", Translate.through("https://bare.example", "en").equals(way.replace("{host}", "bare-example").replace("{path}", "/").replace("{to}", "en").replace("{query}", "")));
+
+    System.out.println("the cards' translation");
+    String g = Gloss.parse(raw("gloss.json"));
+    java.util.List<String> gl = Gloss.lines(g, 3);
+    check("three lines back in order: " + gl, gl != null && gl.get(1).equals(e("gloss.second")) && gl.get(2).startsWith(e("gloss.third")));
+    check("a count that does not match is refused", Gloss.lines(g, 4) == null);
+    check("an English title is sent for Russian", Gloss.needs("Proof in code", "ru"));
+    check("a Russian title is not", !Gloss.needs(e("title"), "ru"));
+    check("a Russian title is sent for English", Gloss.needs(e("title.short"), "en") && !Gloss.needs("Proof in code", "en"));
+    check("numbers alone are not sent", !Gloss.needs("2026 \u00b7 42", "ru"));
+    java.util.List<String> many = new java.util.ArrayList<String>();
+    for (int k = 0; k < 40; k++) { many.add("A title of some length, number " + k); }
+    java.util.List<java.util.List<String>> bs = Gloss.bundles(many, 300);
+    int total = 0; boolean fits = true;
+    for (java.util.List<String> bun : bs) { total += bun.size(); int len = 0; for (String l : bun) { len += l.length() + 1; } fits &= len <= 300; }
+    check("bundles keep every line and stay short: " + bs.size(), total == 40 && fits && bs.size() > 1);
+    StringBuilder longer = new StringBuilder();
+    for (int k = 0; k < 60; k++) { longer.append("word").append(k).append("  \n "); }
+    String gs = Gloss.gist(longer.toString());
+    check("a long gist is cut at a word: " + gs.length(), gs.length() <= Gloss.GIST + 1 && gs.endsWith("\u2026") && !gs.contains("\n"));
+
+    System.out.println("Latin letters");
+    check("spelled", Translit.latin(e("spell")).equals("Shchyotka i ya"));
+    System.out.println(fails==0 ? "ALL OK" : fails+" FAILED");
+  }
+}
