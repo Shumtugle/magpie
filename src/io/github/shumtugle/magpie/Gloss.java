@@ -215,8 +215,9 @@ final class Gloss {
                     if (!back.isEmpty()) {
                         main.post(learned);
                     }
-                    if (back.isEmpty() && got == 0) {
-                        /* The first bundle came back with nothing: the rest would too. */
+                    if (back.isEmpty()) {
+                        /* A bundle came back with nothing: the translator is gone or tired, and the rest would fare the same. */
+                        Trace.note("gloss: stopped, " + got + " of " + want.size() + " into " + into);
                         synchronized (Gloss.class) {
                             long now = System.currentTimeMillis();
                             for (String l : want) {

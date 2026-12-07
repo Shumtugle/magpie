@@ -85,6 +85,11 @@ public final class Main extends Activity {
     private List<String> silent = new ArrayList<String>();
     /** Which source the stream shows, or empty for all. */
     private String only = "";
+    /** Cards are laid a page at a time; scrolling near the end lays the next. */
+    private static final int PAGE = 40;
+    private int streamLimit = PAGE;
+    /** Redraws asked for while one is already waiting are folded into it. */
+    private final java.util.HashSet<String> pending = new java.util.HashSet<String>();
     private String asked = "";
     private List<Item> found = new ArrayList<Item>();
     private boolean searching;
@@ -618,22 +623,46 @@ public final class Main extends Activity {
                 s.equals(only), new View.OnClickListener() {
                     public void onClick(View v) {
                         only = s;
+                        streamLimit = PAGE;
                         show(STREAM);
                     }
                 });
             chips.addView(chip);
         }
         c.addView(chips, wideAt(18));
-        int shown = 0;
+        final ArrayList<Item> pool = new ArrayList<Item>();
         for (Item i : stream) {
-            if (only.length() > 0 && !only.equals(i.source)) {
-                continue;
+            if (only.length() == 0 || only.equals(i.source)) {
+                pool.add(i);
             }
-            c.addView(card(i), wideAt(shown == 0 ? 18 : 10));
-            shown++;
+        }
+        final int shown = Math.min(streamLimit, pool.size());
+        for (int k = 0; k < shown; k++) {
+            c.addView(card(pool.get(k)), wideAt(k == 0 ? 18 : 10));
         }
         if (!Gather.busy()) {
-            glossFor(stream, STREAM);
+            glossFor(pool.subList(0, shown), STREAM);
+        }
+        if (shown < pool.size()) {
+            final LinearLayout cards = c;
+            final ScrollView sv = holder[0];
+            final int[] laid = {shown};
+            sv.setOnScrollChangeListener(new View.OnScrollChangeListener() {
+                public void onScrollChange(View v, int x, int y, int oldX, int oldY) {
+                    if (laid[0] >= pool.size() || y + 2 * sv.getHeight() < cards.getHeight()) {
+                        return;
+                    }
+                    int to = Math.min(laid[0] + PAGE, pool.size());
+                    for (int k = laid[0]; k < to; k++) {
+                        cards.addView(card(pool.get(k)), wideAt(10));
+                    }
+                    if (!Gather.busy()) {
+                        glossFor(new ArrayList<Item>(pool.subList(laid[0], to)), STREAM);
+                    }
+                    laid[0] = to;
+                    streamLimit = Math.max(streamLimit, to);
+                }
+            });
         }
         if (shown == 0) {
             c.addView(words(Letter.BODY_L, Gather.busy() ? Words.s("first_read") : Words.s("stream_empty"),
@@ -679,7 +708,7 @@ public final class Main extends Activity {
                     blob.busy(false);
                     redraw(STREAM);
                 } else if (STREAM.equals(front()) && trail.size() == 1) {
-                    redraw(STREAM);
+                    soon(STREAM);
                 }
             }
         });
@@ -764,11 +793,26 @@ public final class Main extends Activity {
         }
         Gloss.fill(this, items, Keep.into(this), new Runnable() {
             public void run() {
-                if (!isFinishing() && screen.equals(front())) {
-                    redraw(screen);
+                if (!isFinishing()) {
+                    soon(screen);
                 }
             }
         });
+    }
+
+    /** A redraw a little later, however many are asked for in between: answers that come in a stream do not each rebuild the screen. */
+    private void soon(final String screen) {
+        if (!pending.add(screen)) {
+            return;
+        }
+        main.postDelayed(new Runnable() {
+            public void run() {
+                pending.remove(screen);
+                if (!isFinishing()) {
+                    redraw(screen);
+                }
+            }
+        }, 1200);
     }
 
     /** The mark that turns the cards' translation on and off, lit while it is on. */
