@@ -1906,6 +1906,7 @@ public final class Main extends Activity {
             }
         }), wideAt(10));
         c.addView(words(Letter.BODY_M, Words.s("gloss_how"), Tone.ON_SURFACE_VARIANT), wideAt(8));
+        phoneTranslation(c);
 
         c.addView(words(Letter.LABEL_L, Words.s("journal"), Tone.PRIMARY), wideAt(26));
         c.addView(capsule(Words.s("journal_open"), false, new View.OnClickListener() {
@@ -1921,6 +1922,74 @@ public final class Main extends Activity {
         }
         c.addView(words(Letter.BODY_S, "Magpie " + version + "  ·  MIT", Tone.OUTLINE), wideAt(28));
         return holder[0];
+    }
+
+    /** The settings of translation on the phone: fetch the model, choose where lines are translated, take it off. */
+    private void phoneTranslation(LinearLayout c) {
+        if (Local.part(this) == null) {
+            return;
+        }
+        String mb = String.valueOf(Local.megabytes(this));
+        c.addView(words(Letter.LABEL_L, Words.s("mt_title"), Tone.PRIMARY), wideAt(26));
+        c.addView(words(Letter.BODY_M, Words.s("mt_what").replace("{mb}", mb), Tone.ON_SURFACE_VARIANT), wideAt(8));
+        if (Local.ready(this)) {
+            final boolean phone = "phone".equals(Keep.mt(this));
+            Flow where = new Flow(this, Round.dp(8));
+            where.addView(capsule((phone ? "" : "\u2713  ") + Words.s("mt_net"), !phone, new View.OnClickListener() {
+                public void onClick(View v) {
+                    Keep.saveMt(Main.this, "net");
+                    show(SETTINGS);
+                }
+            }));
+            where.addView(capsule((phone ? "\u2713  " : "") + Words.s("mt_phone"), phone, new View.OnClickListener() {
+                public void onClick(View v) {
+                    Keep.saveMt(Main.this, "phone");
+                    show(SETTINGS);
+                }
+            }));
+            c.addView(where, wideAt(10));
+            c.addView(words(Letter.BODY_S, Words.s("mt_fallback"), Tone.ON_SURFACE_VARIANT), wideAt(8));
+            String notice = Local.notice(this);
+            if (notice.length() > 0) {
+                c.addView(words(Letter.BODY_S, notice, Tone.OUTLINE), wideAt(10));
+            }
+            c.addView(capsule(Words.s("mt_remove"), false, new View.OnClickListener() {
+                public void onClick(View v) {
+                    Local.remove(Main.this);
+                    Keep.saveMt(Main.this, "net");
+                    show(SETTINGS);
+                }
+            }), wideAt(10));
+        } else if (Local.fetching()) {
+            c.addView(words(Letter.BODY_M, Words.s("mt_fetching").replace("{p}", String.valueOf(Local.percent())),
+                Tone.PRIMARY), wideAt(10));
+        } else {
+            c.addView(capsule(Words.s("mt_fetch").replace("{mb}", mb), true, new View.OnClickListener() {
+                public void onClick(View v) {
+                    fetchModel();
+                }
+            }), wideAt(10));
+        }
+    }
+
+    private void fetchModel() {
+        flash(Words.s("mt_fetching").replace("{p}", "0"));
+        Local.fetch(this, new Local.Heard() {
+            public void step(long have, long all) {
+                soon(SETTINGS);
+            }
+
+            public void done(String why) {
+                if (why == null) {
+                    Keep.saveMt(Main.this, "phone");
+                    flash(Words.s("mt_ready"));
+                } else {
+                    flash(Words.s("mt_failed").replace("{why}", why));
+                }
+                redraw(SETTINGS);
+            }
+        });
+        redraw(SETTINGS);
     }
 
     private static String join(List<String> parts, String by) {

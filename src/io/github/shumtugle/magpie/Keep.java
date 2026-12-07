@@ -51,6 +51,15 @@ public final class Keep {
     }
 
     /** Whether a piece's doings wait in a ring rather than stand as capsules over the text. */
+    /** Where the translation is made: "net" through the network, "phone" on the phone itself. */
+    public static String mt(Context context) {
+        return store(context).getString("mt", "net");
+    }
+
+    public static void saveMt(Context context, String where) {
+        store(context).edit().putString("mt", where).apply();
+    }
+
     public static boolean ring(Context context) {
         return store(context).getBoolean("ring", false);
     }

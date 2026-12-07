@@ -7,12 +7,15 @@ set -e
 OUTD=${1:-/tmp/st-magpie}
 SDK=${SDK:-$HOME/sdk/android-33.jar}
 JSON=${JSON:-$HOME/sdk/json.jar}
+# The inference engine's package, whose classes the code is compiled against (nothing here runs them).
+ENGINE=${ENGINE:?say where the engine package is: ENGINE=<path to the .aar>}
 RUN=$(mktemp -d)
+mkdir -p "$RUN/engine" && unzip -q -o "$ENGINE" classes.jar -d "$RUN/engine"
 if [ -d magpie/src ]; then TREE=magpie; else TREE=.; fi
 S=$TREE/src/io/github/shumtugle/magpie
 F=$(ls $S/*.java | grep -v -e Main.java -e Scale.java -e Bloom.java -e Blob.java -e Glyph.java -e Flow.java -e Handout.java -e Pie.java)
 rm -rf "$OUTD"; mkdir -p "$OUTD"
-javac -nowarn -encoding UTF-8 -source 8 -target 8 -cp "$JSON:$SDK" -d "$RUN" $F test/io/github/shumtugle/magpie/*.java 2>&1 \
+javac -nowarn -encoding UTF-8 -source 8 -target 8 -cp "$JSON:$SDK:$RUN/engine/classes.jar" -d "$RUN" $F test/io/github/shumtugle/magpie/*.java 2>&1 \
   | grep -v '^Note\|^warning\|^1 warning\|Picked up' | head -20 || true
 for p in $(ls test/io/github/shumtugle/magpie/ | sed 's/.java//'); do
   java -Dstdout.encoding=UTF-8 -Dtree=$TREE -cp "$RUN:$JSON:$SDK" io.github.shumtugle.magpie.$p > "$OUTD/$p.out" 2>&1 || true

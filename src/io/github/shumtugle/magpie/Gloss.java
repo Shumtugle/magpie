@@ -256,8 +256,15 @@ final class Gloss {
         new Thread(new Runnable() {
             public void run() {
                 int got = 0;
+                boolean phone = "ru".equals(into) && "phone".equals(Keep.mt(app)) && Local.ready(app);
                 for (List<String> b : bundles(want, BUNDLE)) {
-                    Map<String, String> back = ask(b, into);
+                    Map<String, String> back = phone ? onPhone(app, b) : ask(b, into);
+                    if (!phone && back.isEmpty() && "ru".equals(into) && Local.ready(app)) {
+                        /* The translator on the network is silent; the one on the phone takes over for the rest. */
+                        Trace.note("gloss: the network is silent, on the phone from here");
+                        phone = true;
+                        back = onPhone(app, b);
+                    }
                     synchronized (Gloss.class) {
                         long now = System.currentTimeMillis();
                         for (String l : b) {
@@ -294,6 +301,16 @@ final class Gloss {
                 Trace.note("gloss: " + got + " of " + want.size() + " into " + into);
             }
         }, "gloss").start();
+    }
+
+    /** One bundle translated on the phone; nothing when the model or the engine fails. */
+    private static Map<String, String> onPhone(Context context, List<String> bundle) {
+        try {
+            return Local.translate(context, bundle);
+        } catch (Throwable t) {
+            Trace.note("gloss: on the phone, " + t.getMessage());
+            return new HashMap<String, String>();
+        }
     }
 
     /**

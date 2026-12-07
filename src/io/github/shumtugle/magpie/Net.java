@@ -99,6 +99,55 @@ final class Net {
         throw new IOException("moved too many times");
     }
 
+    /** Told of every block a long fetch brings. */
+    interface Flow {
+        void more(int bytes);
+    }
+
+    /**
+     * A large file written straight into a stream, not held in memory, its
+     * sum taken on the way when a digest is given. Moves are followed as in
+     * call; any answer but a plain success is a failure.
+     */
+    static void save(String address, OutputStream out, java.security.MessageDigest digest, Flow flow) throws IOException {
+        String at = address;
+        for (int hop = 0; hop < 5; hop++) {
+            HttpURLConnection line = (HttpURLConnection) new URL(at).openConnection();
+            line.setConnectTimeout(15000);
+            line.setReadTimeout(60000);
+            line.setInstanceFollowRedirects(false);
+            try {
+                int code = line.getResponseCode();
+                if (code >= 300 && code < 400) {
+                    String to = line.getHeaderField("Location");
+                    if (to != null && to.length() > 0) {
+                        at = Feed.resolve(at, to);
+                        continue;
+                    }
+                }
+                if (code != 200) {
+                    throw new IOException("answered " + code);
+                }
+                InputStream in = line.getInputStream();
+                byte[] chunk = new byte[1 << 16];
+                for (int got; (got = in.read(chunk)) > 0; ) {
+                    out.write(chunk, 0, got);
+                    if (digest != null) {
+                        digest.update(chunk, 0, got);
+                    }
+                    if (flow != null) {
+                        flow.more(got);
+                    }
+                }
+                in.close();
+                return;
+            } finally {
+                line.disconnect();
+            }
+        }
+        throw new IOException("moved too many times");
+    }
+
     private static byte[] drain(InputStream in) throws IOException {
         ByteArrayOutputStream all = new ByteArrayOutputStream();
         byte[] chunk = new byte[16384];

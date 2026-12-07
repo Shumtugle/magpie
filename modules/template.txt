@@ -204,6 +204,36 @@ glossed_note
 # the page through the translator
 web_through	
 
+# translation on the phone
+mt_title	
+
+# English into Russian without the network. The model, {mb} MB, is fetched once and stays on the phone.
+mt_what	
+
+# fetch the model, {mb} MB
+mt_fetch	
+
+# fetching the model: {p}%
+mt_fetching	
+
+# the model is on the phone
+mt_ready	
+
+# the model did not come: {why}
+mt_failed	
+
+# through the network
+mt_net	
+
+# on the phone
+mt_phone	
+
+# when the network translator is silent, the phone takes over by itself
+mt_fallback	
+
+# take the model off the phone
+mt_remove	
+
 # what can be done with a piece
 actions	
 

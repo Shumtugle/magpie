@@ -272,3 +272,33 @@ glossed_note	Переведено здесь; касание абзаца — к
 
 # the page through the translator
 web_through	Страница через переводчик
+
+# translation on the phone
+mt_title	Перевод на телефоне
+
+# English into Russian without the network. The model, {mb} MB, is fetched once and stays on the phone.
+mt_what	С английского на русский без сети. Модель весом {mb} МБ скачивается один раз и остаётся на телефоне.
+
+# fetch the model, {mb} MB
+mt_fetch	Скачать модель, {mb} МБ
+
+# fetching the model: {p}%
+mt_fetching	Скачиваю модель: {p}%
+
+# the model is on the phone
+mt_ready	Модель на телефоне
+
+# the model did not come: {why}
+mt_failed	Модель не скачалась: {why}
+
+# through the network
+mt_net	Через сеть
+
+# on the phone
+mt_phone	На телефоне
+
+# when the network translator is silent, the phone takes over by itself
+mt_fallback	Если переводчик в сети молчит, телефон подхватит сам
+
+# take the model off the phone
+mt_remove	Удалить модель с телефона
