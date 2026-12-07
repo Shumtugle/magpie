@@ -5,6 +5,7 @@ import java.nio.file.*;
 /** Everything that runs without a phone: lists, sources, search pages, pages read for their piece, markdown, the archive, the translator's address. */
 public class Probe {
   static int fails = 0;
+  static String links(Feed f){ StringBuilder b=new StringBuilder(); for(Feed.Entry e:f.entries) b.append(e.link).append(" "); return b.toString(); }
   static void check(String what, boolean ok){ System.out.println((ok?"  ok   ":"  FAIL ")+what); if(!ok)fails++; }
   static String raw(String n) throws Exception { return new String(Files.readAllBytes(Paths.get("test/fixtures/" + n)), "UTF-8"); }
   /** A sample with the hosts of ways.txt put in place of their marks. */
@@ -188,6 +189,22 @@ public class Probe {
     check("marks in an address read back", ls.contains("https://sand.example/rss?a=1&b=2"));
     check("single quotes, and the scheme in small letters", ls.contains("https://quiet.example/atom"));
     check("nothing but the web's own", !opml.isEmpty() && !ls.toString().contains("javascript"));
+
+    System.out.println("a page with no list");
+    Feed fp = Feed.fromPage(raw("front.html"), "https://gadget.example/");
+    for (Feed.Entry en : fp.entries) System.out.println("    " + en.link + "  " + en.title);
+    check("read as a page", Feed.PAGE.equals(fp.kind) && fp.title.startsWith("Gadget Desk"));
+    check("the pieces of its own, each once: " + fp.entries.size(), fp.entries.size() == 5);
+    check("a page of the site itself left out among numbered pieces", !links(fp).contains("about-us") && fp.entries.toString().length() > 0);
+    check("a picture link gives way to the title", fp.entries.get(0).title.startsWith("Is trading"));
+    check("the same site under its longer name", fp.entries.get(1).link.contains("www.gadget.example"));
+    check("words of a link joined", fp.entries.get(2).title.equals("A tiny messenger came back ten years after it closed"));
+    check("another site's piece left out", !links(fp).contains("other.example") && !fp.entries.get(0).link.contains("#"));
+    check("a page that leads to few pieces is no list", Feed.fromPage("<a href='/news/123-a-b-c'>One piece alone on a quiet page</a>", "https://q.example/").entries.isEmpty());
+    ArrayList<Item> dated = Gather.datedOnce(Sources.fromList(fp, Item.BLOG));
+    long first = dated.get(0).when;
+    check("in the page's order", dated.get(0).when > dated.get(1).when);
+    check("seen again, the same moment", Gather.datedOnce(Sources.fromList(fp, Item.BLOG)).get(0).when == first);
 
     System.out.println("Latin letters");
     check("spelled", Translit.latin(e("spell")).equals("Shchyotka i ya"));

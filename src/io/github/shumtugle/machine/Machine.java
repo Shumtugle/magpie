@@ -35,6 +35,13 @@ public final class Machine {
     /** A model opened from its files; 0 when the engine refuses them, the reason in error(). */
     public static native long open(String from, String into, String model, String vocab, String shortlist, int workers);
 
+    /** The same for a model with two vocabularies, the source's and the target's; an empty target means one shared. */
+    public static native long openPair(String from, String into, String model, String sourceVocab, String targetVocab,
+        String shortlist, int workers);
+
+    /** The language of a text as a two-letter code; with a question mark when the detector only guesses; empty when it cannot tell. */
+    public static native String detect(String text);
+
     /** Lines turned into the other language, one for one; null when the engine fails, the reason in error(). */
     public static native String[] turn(long model, String[] lines);
 

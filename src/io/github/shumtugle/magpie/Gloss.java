@@ -251,10 +251,21 @@ final class Gloss {
 
     /** The same for lines of a piece being read: its paragraphs, already parted into pieces. */
     static void fillLines(final Context context, List<String> lines, final String into, final Runnable learned) {
-        start(context, wantedOf(context, lines, into), into, learned);
+        fillLines(context, lines, into, null, learned);
+    }
+
+    /** The same, the language the lines are written in said: null leaves it to be found line by line. */
+    static void fillLines(final Context context, List<String> lines, final String into, final String from,
+        final Runnable learned) {
+        start(context, wantedOf(context, lines, into), into, from, learned);
     }
 
     private static void start(final Context context, final List<String> want, final String into, final Runnable learned) {
+        start(context, want, into, null, learned);
+    }
+
+    private static void start(final Context context, final List<String> want, final String into, final String from,
+        final Runnable learned) {
         synchronized (Gloss.class) {
             if (want.isEmpty()) {
                 return;
@@ -270,12 +281,17 @@ final class Gloss {
                 int got = 0;
                 boolean phone = "ru".equals(into) && "phone".equals(Keep.mt(app)) && Local.ready(app);
                 for (List<String> b : bundles(want, BUNDLE)) {
-                    Map<String, String> back = phone ? onPhone(app, b) : ask(b, into);
+                    Map<String, String> back = phone ? onPhone(app, b, from) : ask(b, into, from);
                     if (!phone && back.isEmpty() && "ru".equals(into) && Local.ready(app)) {
                         /* The translator on the network is silent; the one on the phone takes over for the rest. */
                         Trace.note("gloss: the network is silent, on the phone from here");
                         phone = true;
-                        back = onPhone(app, b);
+                        back = onPhone(app, b, from);
+                    }
+                    /* The phone found no model for these lines' language: not a silence, the next bundle may be another. */
+                    boolean skipped = back == UNMET;
+                    if (skipped) {
+                        back = new HashMap<String, String>();
                     }
                     synchronized (Gloss.class) {
                         long now = System.currentTimeMillis();
@@ -296,7 +312,7 @@ final class Gloss {
                     if (!back.isEmpty()) {
                         main.post(learned);
                     }
-                    if (back.isEmpty()) {
+                    if (back.isEmpty() && !skipped) {
                         /* A bundle came back with nothing: the translator is gone or tired, and the rest would fare the same. */
                         Trace.note("gloss: stopped, " + got + " of " + want.size() + " into " + into);
                         synchronized (Gloss.class) {
@@ -315,10 +331,14 @@ final class Gloss {
         }, "gloss").start();
     }
 
+    /** What the phone gives for a bundle in a language it has no model for. */
+    private static final Map<String, String> UNMET = new HashMap<String, String>();
+
     /** One bundle translated on the phone; nothing when the model or the engine fails. */
-    private static Map<String, String> onPhone(Context context, List<String> bundle) {
+    private static Map<String, String> onPhone(Context context, List<String> bundle, String from) {
         try {
-            return Local.translate(context, bundle);
+            Map<String, String> back = Local.translate(context, bundle, from);
+            return back.isEmpty() && !Local.unmet().isEmpty() ? UNMET : back;
         } catch (Throwable t) {
             Trace.note("gloss: on the phone, " + t.getMessage());
             return new HashMap<String, String>();
@@ -329,14 +349,14 @@ final class Gloss {
      * One bundle sent, its lines matched with their translations. If the
      * line breaks did not survive, the lines are sent again one by one.
      */
-    private static Map<String, String> ask(List<String> bundle, String into) {
+    private static Map<String, String> ask(List<String> bundle, String into, String from) {
         Map<String, String> out = new HashMap<String, String>();
         StringBuilder joined = new StringBuilder();
         for (String l : bundle) {
             joined.append(joined.length() > 0 ? "\n" : "").append(l);
         }
         try {
-            List<String> back = lines(parse(send(joined.toString(), into)), bundle.size());
+            List<String> back = lines(parse(send(joined.toString(), into, from)), bundle.size());
             if (back != null) {
                 for (int i = 0; i < bundle.size(); i++) {
                     out.put(bundle.get(i), back.get(i));
@@ -345,7 +365,7 @@ final class Gloss {
             }
             Trace.note("gloss: a bundle of " + bundle.size() + " lost its lines, one by one");
             for (String l : bundle) {
-                String one = key(parse(send(l, into)));
+                String one = key(parse(send(l, into, from)));
                 if (one.length() > 0) {
                     out.put(l, one);
                 }
@@ -357,8 +377,8 @@ final class Gloss {
         return out;
     }
 
-    private static String send(String text, String into) throws Exception {
-        String address = Ways.asking("gloss", text).replace("{to}", into);
+    private static String send(String text, String into, String from) throws Exception {
+        String address = Ways.asking("gloss", text).replace("{to}", into).replace("{from}", from == null ? "auto" : from);
         if (address.length() == 0) {
             throw new Exception("no address for translating");
         }

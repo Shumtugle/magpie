@@ -318,6 +318,102 @@ final class Feed {
         return h.length() > 0 ? h : address;
     }
 
+    // ------------------------------------------------------------------ a page as a list
+
+    /** The shape of a site that keeps no list: its front page, read for the links to its pieces. */
+    static final String PAGE = "page";
+
+    private static final Pattern ANCHOR = Pattern.compile("(?is)<a\\b([^>]*)>(.*?)</a\\s*>");
+    private static final Pattern PAGE_TITLE = Pattern.compile("(?is)<title\\b[^>]*>(.*?)</title\\s*>");
+    /** A path that names one piece: a number of its own, or a title written out in words joined by dashes. */
+    private static final Pattern PIECE_PATH = Pattern.compile("(?i)/(?:[^/]*\\d{3,}[^/]*|[^/]*-[^/]*-[^/]*-[^/]*)/?$");
+    /** Fewer links than this to pieces of the site's own, and the page is not a front page of pieces. */
+    private static final int PAGE_LEAST = 4;
+    private static final int PAGE_MOST = 60;
+
+    /**
+     * A list made from a page: the links on it that lead to pieces of the same
+     * site, each with the words it is shown with, in the page's own order. A
+     * page that leads to too few pieces gives an empty list.
+     */
+    static Feed fromPage(String html, String address) {
+        Feed f = new Feed();
+        f.kind = PAGE;
+        f.address = address == null ? "" : address;
+        f.site = f.address;
+        if (html == null) {
+            return f;
+        }
+        Matcher t = PAGE_TITLE.matcher(html);
+        if (t.find()) {
+            f.title = clip(text(t.group(1), true), 80);
+        }
+        String home = bare(host(f.address));
+        String own = path(f.address);
+        Map<String, Entry> byLink = new java.util.LinkedHashMap<String, Entry>();
+        Matcher m = ANCHOR.matcher(html);
+        while (m.find() && byLink.size() < PAGE_MOST * 2) {
+            String href = attrs(m.group(1)).get("href");
+            if (href == null || href.startsWith("#")) {
+                continue;
+            }
+            String link = resolve(f.address, decode(href.trim()));
+            int cut = link.indexOf('#');
+            if (cut >= 0) {
+                link = link.substring(0, cut);
+            }
+            if (!link.matches("(?i)https?://.*") || !bare(host(link)).equals(home)) {
+                continue;
+            }
+            String p = path(link);
+            if (p.equals(own) || !PIECE_PATH.matcher(p).find()) {
+                continue;
+            }
+            String words = text(m.group(2), true).replaceAll("\\s+", " ").trim();
+            if (words.length() < 20) {
+                continue;
+            }
+            Entry e = byLink.get(link);
+            if (e == null) {
+                e = new Entry();
+                e.link = link;
+                e.id = link;
+                byLink.put(link, e);
+            }
+            // the same piece is often linked twice, by its picture and by its title: the longer words are the title
+            if (words.length() > e.title.length()) {
+                e.title = clip(words, 200);
+            }
+        }
+        // where most pieces carry a number, the links without one are the site's own pages, not pieces
+        ArrayList<Entry> numbered = new ArrayList<Entry>();
+        for (Entry e : byLink.values()) {
+            if (path(e.link).matches(".*/[^/]*\\d{3,}[^/]*/?$")) {
+                numbered.add(e);
+            }
+        }
+        java.util.Collection<Entry> pieces = numbered.size() >= PAGE_LEAST ? numbered : byLink.values();
+        if (pieces.size() >= PAGE_LEAST) {
+            for (Entry e : pieces) {
+                if (f.entries.size() >= PAGE_MOST) {
+                    break;
+                }
+                f.entries.add(e);
+            }
+        }
+        return f;
+    }
+
+    private static String bare(String h) {
+        return h.startsWith("www.") ? h.substring(4) : h;
+    }
+
+    private static String path(String address) {
+        String a = address.replaceFirst("(?i)^https?://[^/?#]*", "");
+        int q = a.indexOf('?');
+        return q >= 0 ? a.substring(0, q) : a;
+    }
+
     // ------------------------------------------------------------------ finding it
 
     /** A list a page names for itself: where, and what it calls it. */

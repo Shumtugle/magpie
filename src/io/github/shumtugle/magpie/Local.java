@@ -11,35 +11,45 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * Translation made on the phone, without the network: a model fetched once
- * as a piece of the storehouse, kept in the application's own files, and run
+ * Translation made on the phone, without the network: models fetched once
+ * as pieces of the storehouse, kept in the application's own files, and run
  * by the translator built for the phone's processor (Machine, shared with
  * the other applications, its class and library copied in unchanged).
  *
- * The piece is named in assets/parts.json, copied from the storehouse's index
- * when the package is built; only that copy's sums are trusted. Its sources
- * are tried in order: the shelf, then the release. A piece of an older
- * version left on the phone is removed when the new one is fetched.
+ * Each model turns one language into another; a pair is written "de-en".
+ * English into Russian is the base: it is named in assets/parts.json, copied
+ * from the storehouse's index when the package is built. Other languages come
+ * into English, named in the storehouse's index as fetched now and then, and
+ * reach Russian through English: two models, two calls. Each piece's sources
+ * are tried in order; a piece of an older version left on the phone is
+ * removed when the new one is fetched.
  */
 final class Local {
 
-    /** What the model's files are called inside the piece. */
-    private static final String MODEL = "model.enru.intgemm.alphas.bin";
-    private static final String SHORTLIST = "lex.50.50.enru.s2t.bin";
-    private static final String VOCABULARY = "vocab.enru.spm";
+    /** The pair every other one goes through. */
+    static final String BASE = "en-ru";
     private static final String NOTICE = "NOTICE.txt";
-    private static final String[] NEEDED = {MODEL, SHORTLIST, VOCABULARY, NOTICE};
     /** The model's own threads: two, so the phone stays light under a long piece. */
     private static final int WORKERS = 2;
+    /** Models kept open at once: the base and two others; the one asked for longest ago is closed. */
+    private static final int OPEN_MOST = 3;
+    /** How often the storehouse's index is asked again. */
+    private static final long INDEX_AGE = 12L * 3600 * 1000;
 
     /** How a fetch goes, told on the main thread. */
     interface Heard {
@@ -49,63 +59,220 @@ final class Local {
     }
 
     private static volatile boolean fetching;
+    private static volatile String fetchingPair = "";
     private static volatile long fetched;
     private static volatile long whole;
     private static Handler main;
 
-    private static long model;
+    /** The open models by pair, the one used last at the end. */
+    private static final LinkedHashMap<String, Long> models = new LinkedHashMap<String, Long>(4, 0.75f, true);
     private static String broken = "";
+    /** Languages met in lines that have no model on the phone yet, for the screen to offer. */
+    private static final Set<String> unmet = Collections.synchronizedSet(new LinkedHashSet<String>());
+    private static Map<String, JSONObject> known;
 
     private Local() {
     }
 
-    // ------------------------------------------------------------------ the piece
+    // ------------------------------------------------------------------ the pieces
 
-    /** The piece as the package knows it: its tag, size, sum and sources; null if the package names none. */
-    static JSONObject part(Context c) {
-        try {
-            InputStream in = c.getAssets().open("parts.json");
-            String text = new String(drain(in), "UTF-8");
-            JSONArray all = new JSONObject(text).getJSONArray("modules");
-            for (int i = 0; i < all.length(); i++) {
-                JSONObject m = all.getJSONObject(i);
-                if ("translate".equals(m.optString("kind"))) {
-                    return m;
-                }
+    /** The pair a piece turns: "translate-de-en" gives "de-en". */
+    private static String pairOf(JSONObject m) {
+        String id = m.optString("id");
+        return id.startsWith("translate-") ? id.substring("translate-".length()) : "";
+    }
+
+    private static void collect(Map<String, JSONObject> into, String text, boolean own) throws Exception {
+        JSONArray all = new JSONObject(text).getJSONArray("modules");
+        for (int i = 0; i < all.length(); i++) {
+            JSONObject m = all.getJSONObject(i);
+            String pair = pairOf(m);
+            if (!"translate".equals(m.optString("kind")) || !pair.matches("[a-z]{2,3}-[a-z]{2,3}")) {
+                continue;
             }
-        } catch (Exception none) {
-            Trace.note("local: the package names no translation piece, " + none.getMessage());
+            if (!own && !fromStorehouse(m)) {
+                continue;
+            }
+            JSONObject had = into.get(pair);
+            if (had == null || m.optInt("version") > had.optInt("version")) {
+                into.put(pair, m);
+            }
         }
-        return null;
     }
 
-    /** How many megabytes the piece weighs, for the words on the screen. */
-    static long megabytes(Context c) {
-        JSONObject p = part(c);
-        return p == null ? 0 : (p.optLong("bytes") + 524288) / 1048576;
-    }
-
-    private static File dir(Context c) {
-        JSONObject p = part(c);
-        return new File(c.getFilesDir(), p == null ? "translate" : p.optString("tag", "translate"));
-    }
-
-    /** True when the model is on the phone, unpacked whole. */
-    static boolean ready(Context c) {
-        File d = dir(c);
-        if (!new File(d, "whole").exists()) {
+    /** A piece of the fetched index is taken only from the storehouse itself. */
+    private static boolean fromStorehouse(JSONObject m) {
+        JSONArray sources = m.optJSONArray("sources");
+        String home = Ways.get("parts.home");
+        if (sources == null || sources.length() == 0 || home.length() == 0) {
             return false;
         }
-        for (String n : NEEDED) {
-            if (!new File(d, n).exists()) {
-                return false;
+        for (int i = 0; i < sources.length(); i++) {
+            JSONObject src = sources.optJSONObject(i);
+            ArrayList<String> urls = new ArrayList<String>();
+            if (src != null && src.has("parts")) {
+                JSONArray parts = src.optJSONArray("parts");
+                for (int k = 0; parts != null && k < parts.length(); k++) {
+                    urls.add(parts.optJSONObject(k).optString("url"));
+                }
+            } else if (src != null) {
+                urls.add(src.optString("url"));
+            }
+            for (String u : urls) {
+                boolean ok = false;
+                for (String h : home.split("\\s+")) {
+                    ok |= u.startsWith(h);
+                }
+                if (!ok) {
+                    return false;
+                }
             }
         }
         return true;
     }
 
+    /** Every translation piece known: the package's own list, then the storehouse's index as last fetched. */
+    static synchronized Map<String, JSONObject> pieces(Context c) {
+        if (known != null) {
+            return known;
+        }
+        Map<String, JSONObject> out = new TreeMap<String, JSONObject>();
+        try {
+            collect(out, new String(drain(c.getAssets().open("parts.json")), "UTF-8"), true);
+        } catch (Exception none) {
+            Trace.note("local: the package names no translation piece, " + none.getMessage());
+        }
+        File index = indexFile(c);
+        if (index.exists()) {
+            try {
+                Map<String, JSONObject> base = new HashMap<String, JSONObject>(out);
+                collect(out, new String(drain(new FileInputStream(index)), "UTF-8"), false);
+                /* The base pair's sums are the package's own: the index may add pairs, not change it. */
+                if (base.containsKey(BASE)) {
+                    out.put(BASE, base.get(BASE));
+                }
+            } catch (Exception broken) {
+                Trace.note("local: the kept index did not read, " + broken.getMessage());
+            }
+        }
+        known = out;
+        return out;
+    }
+
+    /** The base piece, as the package knows it; null if the package names none. */
+    static JSONObject part(Context c) {
+        return pieces(c).get(BASE);
+    }
+
+    /** The languages that can come into Russian here: English and each with a model into English, by code. */
+    static ArrayList<String> languages(Context c) {
+        ArrayList<String> out = new ArrayList<String>();
+        if (part(c) == null) {
+            return out;
+        }
+        out.add("en");
+        for (String pair : pieces(c).keySet()) {
+            if (pair.endsWith("-en") && !pair.equals("ru-en")) {
+                out.add(pair.substring(0, pair.length() - 3));
+            }
+        }
+        return out;
+    }
+
+    private static File indexFile(Context c) {
+        return new File(c.getFilesDir(), "parts-index.json");
+    }
+
+    /** The storehouse's index fetched again when the kept one is old; done is told on the main thread if it changed. */
+    static void refresh(Context context, final Runnable done) {
+        final Context c = context.getApplicationContext();
+        final File index = indexFile(c);
+        if (index.exists() && System.currentTimeMillis() - index.lastModified() < INDEX_AGE) {
+            return;
+        }
+        if (main == null) {
+            main = new Handler(Looper.getMainLooper());
+        }
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    String text = Net.get(Ways.get("parts.index")).text();
+                    collect(new HashMap<String, JSONObject>(), text, false);
+                    File tmp = new File(index.getPath() + ".tmp");
+                    OutputStream out = new FileOutputStream(tmp);
+                    out.write(text.getBytes("UTF-8"));
+                    out.close();
+                    if (!tmp.renameTo(index)) {
+                        throw new IOException("the index could not be put in its place");
+                    }
+                    synchronized (Local.class) {
+                        known = null;
+                    }
+                    Trace.note("local: the index fetched, " + languages(c).size() + " languages");
+                    if (done != null) {
+                        main.post(done);
+                    }
+                } catch (Exception e) {
+                    Trace.note("local: the index did not come, " + Net.why(e));
+                }
+            }
+        }, "index").start();
+    }
+
+    /** How many megabytes a pair's piece weighs, for the words on the screen. */
+    static long megabytes(Context c, String pair) {
+        JSONObject p = pieces(c).get(pair);
+        return p == null ? 0 : (p.optLong("bytes") + 524288) / 1048576;
+    }
+
+    static long megabytes(Context c) {
+        return megabytes(c, BASE);
+    }
+
+    private static File dir(Context c, String pair) {
+        JSONObject p = pieces(c).get(pair);
+        return new File(c.getFilesDir(), p == null ? "translate-" + pair : p.optString("tag", "translate-" + pair));
+    }
+
+    /** The file of a piece whose name starts so; null when there is none. */
+    private static File file(File d, String start) {
+        File[] in = d.listFiles();
+        if (in != null) {
+            for (File f : in) {
+                if (f.getName().startsWith(start)) {
+                    return f;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** True when a pair's model is on the phone, unpacked whole. */
+    static boolean ready(Context c, String pair) {
+        File d = dir(c, pair);
+        return new File(d, "whole").exists() && file(d, "model.") != null
+            && (file(d, "vocab.") != null || file(d, "srcvocab.") != null);
+    }
+
+    static boolean ready(Context c) {
+        return ready(c, BASE);
+    }
+
+    /** True when a language can come into Russian on the phone now. */
+    static boolean canTurn(Context c, String language) {
+        if (!ready(c, BASE)) {
+            return false;
+        }
+        return "en".equals(language) || ready(c, language + "-en");
+    }
+
     static boolean fetching() {
         return fetching;
+    }
+
+    /** The pair being fetched; empty when none is. */
+    static String fetchingPair() {
+        return fetching ? fetchingPair : "";
     }
 
     /** How far the fetch has come, 0 to 100. */
@@ -113,19 +280,34 @@ final class Local {
         return whole <= 0 ? 0 : (int) (fetched * 100 / whole);
     }
 
-    /** The words that came with the model: who made it, under which licence. */
-    static String notice(Context c) {
+    /** The words that came with a model: who made it, under which licence. */
+    static String notice(Context c, String pair) {
         try {
-            return new String(drain(new FileInputStream(new File(dir(c), NOTICE))), "UTF-8").trim();
+            return new String(drain(new FileInputStream(new File(dir(c, pair), NOTICE))), "UTF-8").trim();
         } catch (Exception none) {
             return "";
         }
     }
 
-    /** The model taken off the phone, and the engine let go. */
+    static String notice(Context c) {
+        return notice(c, BASE);
+    }
+
+    /** A model taken off the phone, and the engine let go of it. */
+    static synchronized void remove(Context c, String pair) {
+        close(pair);
+        wipe(dir(c, pair));
+        Trace.note("local: the model is removed, " + pair);
+    }
+
+    /** The base model off the phone, and with it every other: they reach Russian through it. */
     static synchronized void remove(Context c) {
-        close();
-        File d = dir(c);
+        for (String pair : new ArrayList<String>(pieces(c).keySet())) {
+            remove(c, pair);
+        }
+    }
+
+    private static void wipe(File d) {
         File[] in = d.listFiles();
         if (in != null) {
             for (File f : in) {
@@ -133,38 +315,51 @@ final class Local {
             }
         }
         d.delete();
-        Trace.note("local: the model is removed");
     }
 
-    /** Pieces of other versions left in the application's files, removed: only the one the package names stays. */
+    /** Pieces of other versions left in the application's files, removed: only the ones known now stay. */
     static void tidy(Context c) {
-        JSONObject p = part(c);
-        String keep = p == null ? "" : p.optString("tag");
-        File[] all = c.getFilesDir().listFiles();
-        if (all == null) {
+        Map<String, JSONObject> all = pieces(c);
+        File[] dirs = c.getFilesDir().listFiles();
+        if (dirs == null) {
             return;
         }
-        for (File d : all) {
-            String n = d.getName();
-            if (d.isDirectory() && n.startsWith("translate") && !n.equals(keep) && !n.equals(keep + ".tmp")) {
-                File[] in = d.listFiles();
-                if (in != null) {
-                    for (File f : in) {
-                        f.delete();
-                    }
-                }
-                d.delete();
-                Trace.note("local: an older model removed, " + n);
+        for (File d : dirs) {
+            String n = d.getName().replaceAll("\\.tmp$", "");
+            if (!d.isDirectory() || !n.startsWith("translate-")) {
+                continue;
+            }
+            String pair = n.replaceAll("^translate-|-\\d+$", "");
+            JSONObject p = all.get(pair);
+            if (p != null && !p.optString("tag").equals(n) && !(fetching && pair.equals(fetchingPair))) {
+                wipe(d);
+                Trace.note("local: an older model removed, " + d.getName());
             }
         }
     }
 
-    /** Fetches the piece in the background: each source in turn, every part and the whole checked against the package's sums. */
+    /** The base piece fetched. */
     static void fetch(final Context context, final Heard heard) {
+        fetch(context, BASE, heard);
+    }
+
+    /** A pair's piece fetched, and the base before it when the base is not on the phone yet. */
+    static void fetch(final Context context, final String pair, final Heard heard) {
+        final ArrayList<String> queue = new ArrayList<String>();
+        if (!pair.equals(BASE) && !ready(context, BASE)) {
+            queue.add(BASE);
+        }
+        queue.add(pair);
+        fetchAll(context, queue, heard);
+    }
+
+    /** Fetches pieces in the background, one after another: each source in turn, every part and the whole checked against the sums. */
+    private static void fetchAll(final Context context, final List<String> queue, final Heard heard) {
         if (fetching) {
             return;
         }
         fetching = true;
+        fetchingPair = queue.get(queue.size() - 1);
         fetched = 0;
         if (main == null) {
             main = new Handler(Looper.getMainLooper());
@@ -174,10 +369,12 @@ final class Local {
             public void run() {
                 String why = null;
                 try {
+                  for (String pair : queue) {
+                    fetchingPair = pair;
                     tidy(c);
-                    JSONObject p = part(c);
+                    JSONObject p = pieces(c).get(pair);
                     if (p == null) {
-                        throw new IOException("the package names no piece");
+                        throw new IOException("no piece is named for " + pair);
                     }
                     whole = p.getLong("bytes");
                     File zip = new File(c.getCacheDir(), p.getString("file"));
@@ -200,9 +397,11 @@ final class Local {
                     if (!got) {
                         throw new IOException(last);
                     }
-                    unpack(zip, dir(c));
+                    unpack(zip, dir(c, pair));
                     zip.delete();
-                    Trace.note("local: the model is on the phone, " + whole + " bytes");
+                    unmet.remove(pair.substring(0, pair.indexOf('-')));
+                    Trace.note("local: the model is on the phone, " + pair + ", " + whole + " bytes");
+                  }
                 } catch (Exception e) {
                     why = Net.why(e);
                     Trace.note("local: not fetched, " + why);
@@ -301,10 +500,11 @@ final class Local {
 
     // ------------------------------------------------------------------ the engine
 
-    /** The translator and the model, opened once, the first time a line is asked for. */
-    private static void open(Context c) throws Exception {
-        if (model != 0) {
-            return;
+    /** A pair's model, opened once, the first time a line is asked of it. */
+    private static long open(Context c, String pair) throws Exception {
+        Long had = models.get(pair);
+        if (had != null) {
+            return had.longValue();
         }
         if (broken.length() > 0) {
             throw new Exception(broken);
@@ -315,34 +515,168 @@ final class Local {
             Trace.note("local: " + broken);
             throw new Exception(broken);
         }
+        if (!ready(c, pair)) {
+            throw new Exception("no model on the phone for " + pair);
+        }
+        while (models.size() >= OPEN_MOST) {
+            String oldest = models.keySet().iterator().next();
+            close(oldest);
+        }
         long t = System.currentTimeMillis();
-        File d = dir(c);
-        model = Machine.open("en", "ru", new File(d, MODEL).getPath(), new File(d, VOCABULARY).getPath(),
-            new File(d, SHORTLIST).getPath(), WORKERS);
-        if (model == 0) {
+        File d = dir(c, pair);
+        String from = pair.substring(0, pair.indexOf('-'));
+        String into = pair.substring(pair.indexOf('-') + 1);
+        File model = file(d, "model.");
+        File shortlist = file(d, "lex.");
+        String path = shortlist == null ? "" : shortlist.getPath();
+        File vocab = file(d, "vocab.");
+        long m;
+        if (vocab != null) {
+            m = Machine.open(from, into, model.getPath(), vocab.getPath(), path, WORKERS);
+        } else {
+            File target = file(d, "trgvocab.");
+            m = Machine.openPair(from, into, model.getPath(), file(d, "srcvocab.").getPath(),
+                target == null ? "" : target.getPath(), path, WORKERS);
+        }
+        if (m == 0) {
             String why = Machine.error();
-            Trace.note("local: the model did not open, " + why);
+            Trace.note("local: " + pair + " did not open, " + why);
             throw new Exception(why);
         }
-        Trace.note("local: opened in " + (System.currentTimeMillis() - t) + " ms");
+        models.put(pair, m);
+        Trace.note("local: " + pair + " opened in " + (System.currentTimeMillis() - t) + " ms");
+        return m;
     }
 
-    private static void close() {
-        if (model != 0) {
-            Machine.close(model);
-            model = 0;
+    private static void close(String pair) {
+        Long m = models.remove(pair);
+        if (m != null) {
+            Machine.close(m.longValue());
         }
     }
 
-    /** Lines in English, each in Russian, in one call; nothing for a line that comes back empty. */
-    static synchronized Map<String, String> translate(Context c, List<String> lines) throws Exception {
-        open(c);
+    /**
+     * The language of a line, as a two-letter code: what the detector says
+     * when it is sure; English when it only guesses at a line in Latin
+     * letters (short titles fool it, and most of them are English); empty
+     * when it cannot tell.
+     */
+    static String language(String line) {
+        String said;
+        try {
+            said = Machine.here() ? Machine.detect(line) : "";
+        } catch (Throwable old) {
+            /* A library from before the detector: every line is taken for English. */
+            said = "";
+        }
+        if (said == null) {
+            said = "";
+        }
+        boolean sure = !said.endsWith("?");
+        String code = said.replace("?", "");
+        if (code.length() == 0 || (!sure && latin(line))) {
+            return latin(line) ? "en" : code;
+        }
+        return code;
+    }
+
+    private static boolean latin(String s) {
+        int letters = 0;
+        int plain = 0;
+        for (int i = 0; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            if (Character.isLetter(ch)) {
+                letters++;
+                if (Character.UnicodeBlock.of(ch) == Character.UnicodeBlock.BASIC_LATIN
+                    || Character.UnicodeBlock.of(ch) == Character.UnicodeBlock.LATIN_1_SUPPLEMENT
+                    || Character.UnicodeBlock.of(ch) == Character.UnicodeBlock.LATIN_EXTENDED_A) {
+                    plain++;
+                }
+            }
+        }
+        return letters > 0 && plain * 2 > letters;
+    }
+
+    /** Languages met in lines with no model on the phone, the first met first. */
+    static ArrayList<String> unmet() {
+        synchronized (unmet) {
+            return new ArrayList<String>(unmet);
+        }
+    }
+
+    /** Lines in English, each in Russian, in one call. */
+    static Map<String, String> translate(Context c, List<String> lines) throws Exception {
+        return translate(c, lines, "en");
+    }
+
+    /**
+     * Lines into Russian: in the language given, or, with null, each in the
+     * language it is found to be written in. English goes straight; another
+     * language through English; a language with no model on the phone is left
+     * out and remembered for the screen to offer. Nothing for a line that comes
+     * back empty.
+     */
+    static synchronized Map<String, String> translate(Context c, List<String> lines, String from) throws Exception {
         Map<String, String> out = new HashMap<String, String>();
         if (lines.isEmpty()) {
             return out;
         }
+        LinkedHashMap<String, ArrayList<String>> by = new LinkedHashMap<String, ArrayList<String>>();
+        for (String l : lines) {
+            String lang = from != null ? from : language(l);
+            ArrayList<String> group = by.get(lang);
+            if (group == null) {
+                group = new ArrayList<String>();
+                by.put(lang, group);
+            }
+            group.add(l);
+        }
+        for (Map.Entry<String, ArrayList<String>> g : by.entrySet()) {
+            String lang = g.getKey();
+            List<String> group = g.getValue();
+            if ("ru".equals(lang)) {
+                continue;
+            }
+            if (!canTurn(c, lang)) {
+                if (lang.length() > 0 && !"en".equals(lang)) {
+                    unmet.add(lang);
+                }
+                Trace.note("local: " + group.size() + " lines in " + (lang.length() > 0 ? lang : "an unknown language")
+                    + ", no model for it");
+                continue;
+            }
+            if ("en".equals(lang)) {
+                out.putAll(turn(c, BASE, group));
+                continue;
+            }
+            /* Through English: what the first model gives is what the second is given. */
+            Map<String, String> mid = turn(c, lang + "-en", group);
+            ArrayList<String> english = new ArrayList<String>();
+            for (String l : group) {
+                if (mid.containsKey(l)) {
+                    english.add(mid.get(l));
+                }
+            }
+            Map<String, String> russian = turn(c, BASE, english);
+            for (String l : group) {
+                String e = mid.get(l);
+                if (e != null && russian.containsKey(e)) {
+                    out.put(l, russian.get(e));
+                }
+            }
+        }
+        return out;
+    }
+
+    /** One model over a batch of lines, in one call. */
+    private static Map<String, String> turn(Context c, String pair, List<String> lines) throws Exception {
+        Map<String, String> out = new HashMap<String, String>();
+        if (lines.isEmpty()) {
+            return out;
+        }
+        long m = open(c, pair);
         long t = System.currentTimeMillis();
-        String[] back = Machine.turn(model, lines.toArray(new String[0]));
+        String[] back = Machine.turn(m, lines.toArray(new String[0]));
         if (back == null) {
             throw new Exception(Machine.error());
         }
@@ -353,7 +687,7 @@ final class Local {
                 letters += back[i].length();
             }
         }
-        Trace.note("local: " + out.size() + " of " + lines.size() + " lines in "
+        Trace.note("local: " + pair + ", " + out.size() + " of " + lines.size() + " lines in "
             + (System.currentTimeMillis() - t) + " ms, " + letters + " letters");
         return out;
     }

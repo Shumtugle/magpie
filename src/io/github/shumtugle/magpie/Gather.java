@@ -7,6 +7,8 @@ import android.os.Looper;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
 /**
@@ -91,9 +93,37 @@ final class Gather {
             return Sources.fromSmallBoard(text);
         }
         if (!Feed.looksLike(text)) {
-            throw new Exception("not a list");
+            Feed page = Feed.fromPage(text, got.address);
+            if (page.entries.isEmpty()) {
+                throw new Exception("not a list");
+            }
+            return datedOnce(Sources.fromList(page, source));
         }
         return Sources.fromList(Feed.parse(text, got.address), source);
+    }
+
+    /** When each piece of the last stream was first seen, for pieces whose page does not say when they were written. */
+    private static final Map<String, Long> firstSeen = new ConcurrentHashMap<String, Long>();
+
+    /**
+     * Pieces read off a page carry no moment of their own: one seen before
+     * keeps the moment it was first seen; a new one takes this moment, the
+     * page's order kept a second apart, so they neither sink nor leap at
+     * every reading.
+     */
+    static ArrayList<Item> datedOnce(ArrayList<Item> items) {
+        long now = System.currentTimeMillis();
+        for (int k = 0; k < items.size(); k++) {
+            Item i = items.get(k);
+            Long seen = firstSeen.get(i.link);
+            if (seen != null) {
+                i.when = seen.longValue();
+            } else {
+                i.when = now - k * 1000L;
+                firstSeen.put(i.link, i.when);
+            }
+        }
+        return items;
     }
 
     /** Every source read again; the stream is laid anew and kept. */
@@ -104,6 +134,13 @@ final class Gather {
         busy = true;
         final Context c = context.getApplicationContext();
         final ArrayList<String[]> plan = plan(c);
+        if (firstSeen.isEmpty()) {
+            for (Item i : Store.stream(c)) {
+                if (i.link != null && i.when > 0) {
+                    firstSeen.put(i.link, i.when);
+                }
+            }
+        }
         final List<List<Item>> lists = Collections.synchronizedList(new ArrayList<List<Item>>());
         final List<String> silent = Collections.synchronizedList(new ArrayList<String>());
         final int[] left = {plan.size()};
@@ -257,6 +294,7 @@ final class Gather {
             tries.addAll(Feed.guesses(page.address));
         }
         Trace.note("door: " + Feed.host(page.address) + " names " + named.size() + " lists");
+        Feed itself = Feed.fromPage(text, page.address);
         for (String t : tries) {
             try {
                 Net.Got got = Net.get(t);
@@ -273,6 +311,13 @@ final class Gather {
             } catch (Throwable unread) {
                 Trace.note("door: " + t + " " + Net.why(unread));
             }
+        }
+        // no list anywhere: the page itself is read for the links to its pieces
+        if (!itself.entries.isEmpty()) {
+            d.feed = itself;
+            d.address = page.address;
+            Trace.note("door: " + Feed.host(page.address) + " read as a page, " + itself.entries.size() + " pieces");
+            return d;
         }
         d.why = "none";
         return d;

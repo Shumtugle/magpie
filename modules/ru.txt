@@ -303,6 +303,33 @@ mt_fallback	Если переводчик в сети молчит, телефо
 # take the model off the phone
 mt_remove	Удалить модель с телефона
 
+# other languages
+mt_langs	Другие языки
+
+# Into Russian through English: two models in turn. Each language is fetched on its own; fine shades may thin out on the way.
+mt_langs_what	На русский через английский: две модели подряд. Каждый язык скачивается отдельно; тонкости по дороге могут теряться.
+
+# the list of languages is on its way
+mt_langs_wait	Список языков загружается…
+
+# {lang}, {mb} MB
+mt_lang_fetch	{lang}, {mb} МБ
+
+# fetching {lang}: {p}%
+mt_lang_fetching	Скачиваю: {lang}, {p}%
+
+# {lang} is on the phone
+mt_lang_ready	На телефоне: {lang}
+
+# held, {lang} comes off the phone
+mt_lang_hold	Долгое нажатие — удалить: {lang}
+
+# {lang} is off the phone
+mt_lang_removed	Удалено: {lang}
+
+# another model is being fetched; a moment
+mt_busy	Уже скачивается другая модель, секунду
+
 # translation
 turn_title	Перевод
 
@@ -312,8 +339,8 @@ turn_where_phone	На телефоне, без сети
 # through the network
 turn_where_net	Через сеть
 
-# English text, or a link
-turn_hint	Текст по-английски или ссылка
+# a text in any language, or a link
+turn_hint	Текст на любом языке или ссылка
 
 # translate
 turn_go	Перевести
@@ -350,3 +377,21 @@ turn_open_app	Открыть переводчик
 
 # held, the language mark above the stream opens it too
 turn_how	Ещё — долгим нажатием на значок языка над лентой
+
+# by itself
+turn_auto	Авто
+
+# written in {lang}
+turn_found	Язык: {lang}
+
+# through English
+turn_through	через английский
+
+# The phone has no model for {lang} yet.
+turn_unmet	Для языка «{lang}» модели на телефоне пока нет.
+
+# fetch {lang}, {mb} MB
+turn_get	Скачать: {lang}, {mb} МБ
+
+# There is no model for {lang} to run on the phone; through the network it translates.
+turn_unmet_none	Для языка «{lang}» модели для телефона нет — его переведёт режим «Через сеть».

@@ -234,6 +234,33 @@ mt_fallback
 # take the model off the phone
 mt_remove	
 
+# other languages
+mt_langs	
+
+# Into Russian through English: two models in turn. Each language is fetched on its own; fine shades may thin out on the way.
+mt_langs_what	
+
+# the list of languages is on its way
+mt_langs_wait	
+
+# {lang}, {mb} MB
+mt_lang_fetch	
+
+# fetching {lang}: {p}%
+mt_lang_fetching	
+
+# {lang} is on the phone
+mt_lang_ready	
+
+# held, {lang} comes off the phone
+mt_lang_hold	
+
+# {lang} is off the phone
+mt_lang_removed	
+
+# another model is being fetched; a moment
+mt_busy	
+
 # translation
 turn_title	
 
@@ -243,7 +270,7 @@ turn_where_phone
 # through the network
 turn_where_net	
 
-# English text, or a link
+# a text in any language, or a link
 turn_hint	
 
 # translate
@@ -281,6 +308,24 @@ turn_open_app
 
 # held, the language mark above the stream opens it too
 turn_how	
+
+# by itself
+turn_auto	
+
+# written in {lang}
+turn_found	
+
+# through English
+turn_through	
+
+# The phone has no model for {lang} yet.
+turn_unmet	
+
+# fetch {lang}, {mb} MB
+turn_get	
+
+# There is no model for {lang} to run on the phone; through the network it translates.
+turn_unmet_none	
 
 # what can be done with a piece
 actions	

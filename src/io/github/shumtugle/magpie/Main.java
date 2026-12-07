@@ -2003,6 +2003,7 @@ public final class Main extends Activity {
                     show(SETTINGS);
                 }
             }), wideAt(10));
+            otherLanguages(c);
         } else if (Local.fetching()) {
             c.addView(words(Letter.BODY_M, Words.s("mt_fetching").replace("{p}", String.valueOf(Local.percent())),
                 Tone.PRIMARY), wideAt(10));
@@ -2013,6 +2014,109 @@ public final class Main extends Activity {
                 }
             }), wideAt(10));
         }
+    }
+
+    /** The languages that reach Russian through English: each fetched on its own, held to be taken off. */
+    private void otherLanguages(LinearLayout c) {
+        Local.refresh(this, new Runnable() {
+            public void run() {
+                redraw(SETTINGS);
+            }
+        });
+        c.addView(words(Letter.LABEL_L, Words.s("mt_langs"), Tone.PRIMARY), wideAt(22));
+        c.addView(words(Letter.BODY_M, Words.s("mt_langs_what"), Tone.ON_SURFACE_VARIANT), wideAt(8));
+        ArrayList<String> langs = Local.languages(this);
+        langs.remove("en");
+        if (langs.isEmpty()) {
+            c.addView(words(Letter.BODY_S, Words.s("mt_langs_wait"), Tone.OUTLINE), wideAt(8));
+            return;
+        }
+        /* The languages already met in what was read come first. */
+        ArrayList<String> order = new ArrayList<String>();
+        for (String u : Local.unmet()) {
+            if (langs.contains(u)) {
+                order.add(u);
+            }
+        }
+        for (String l : langs) {
+            if (!order.contains(l)) {
+                order.add(l);
+            }
+        }
+        Flow f = new Flow(this, Round.dp(8));
+        String now = Local.fetchingPair();
+        for (final String l : order) {
+            final String pair = l + "-en";
+            final String name = language(l);
+            TextView t;
+            if (Local.ready(this, pair)) {
+                t = capsule("\u2713  " + name, true, new View.OnClickListener() {
+                    public void onClick(View v) {
+                        flash(Words.s("mt_lang_hold").replace("{lang}", name));
+                    }
+                });
+                t.setOnLongClickListener(new View.OnLongClickListener() {
+                    public boolean onLongClick(View v) {
+                        Local.remove(Main.this, pair);
+                        flash(Words.s("mt_lang_removed").replace("{lang}", name));
+                        show(SETTINGS);
+                        return true;
+                    }
+                });
+            } else if (pair.equals(now)) {
+                t = capsule(Words.s("mt_lang_fetching").replace("{lang}", name)
+                    .replace("{p}", String.valueOf(Local.percent())), false, null);
+            } else {
+                t = capsule(Words.s("mt_lang_fetch").replace("{lang}", name)
+                    .replace("{mb}", String.valueOf(Local.megabytes(this, pair))), false, new View.OnClickListener() {
+                        public void onClick(View v) {
+                            fetchLanguage(pair);
+                        }
+                    });
+            }
+            f.addView(t);
+        }
+        c.addView(f, wideAt(10));
+    }
+
+    /** A language's name in the language translated into, as the phone writes it. */
+    private String language(String code) {
+        java.util.Locale shown = Words.active() ? new java.util.Locale(Keep.into(this)) : java.util.Locale.ENGLISH;
+        String n = new java.util.Locale(code).getDisplayLanguage(shown);
+        return n == null || n.length() == 0 || n.equals(code) ? code : n;
+    }
+
+    private void fetchLanguage(final String pair) {
+        if (Local.fetching()) {
+            flash(Words.s("mt_busy"));
+            return;
+        }
+        final String name = language(pair.substring(0, pair.indexOf('-')));
+        Local.fetch(this, pair, new Local.Heard() {
+            public void step(long have, long all) {
+                soon(SETTINGS);
+                paintTurn();
+            }
+
+            public void done(String why) {
+                if (why == null) {
+                    if (!"phone".equals(Keep.mt(Main.this))) {
+                        Keep.saveMt(Main.this, "phone");
+                    }
+                    flash(Words.s("mt_lang_ready").replace("{lang}", name));
+                    if (TURN.equals(front())) {
+                        show(TURN);
+                        turnNow(true);
+                    }
+                } else {
+                    flash(Words.s("mt_failed").replace("{why}", why));
+                }
+                redraw(SETTINGS);
+                paintTurn();
+            }
+        });
+        redraw(SETTINGS);
+        paintTurn();
     }
 
     // ------------------------------------------------------------------ the translator
@@ -2027,6 +2131,39 @@ public final class Main extends Activity {
             turnNow(true);
         }
     };
+
+    /** The language the translator's words are taken to be in: null to find it, else a code chosen by hand. */
+    private String turnFrom;
+    /** The language found for the words, and the words it was found for. */
+    private String turnFound = "";
+    private String turnFoundFor = "";
+
+    /** Whether the translator works on the phone now. */
+    private boolean turnOnPhone() {
+        return "phone".equals(Keep.mt(this)) && Local.ready(this) && "ru".equals(Keep.into(this));
+    }
+
+    /** The language of the words found off the window's thread: the engine may be busy with a long piece. */
+    private void findLanguage() {
+        final String text = turnText;
+        if (!turnOnPhone() || text.trim().length() == 0 || text.equals(turnFoundFor)) {
+            return;
+        }
+        turnFoundFor = text;
+        new Thread(new Runnable() {
+            public void run() {
+                final String found = Local.language(text.length() > 2000 ? text.substring(0, 2000) : text);
+                main.post(new Runnable() {
+                    public void run() {
+                        if (text.equals(turnText)) {
+                            turnFound = found;
+                            paintTurn();
+                        }
+                    }
+                });
+            }
+        }, "language").start();
+    }
 
     /** The translator opened with these words, and asked at once. */
     private void turn(String text) {
@@ -2060,8 +2197,9 @@ public final class Main extends Activity {
         if (again) {
             Gloss.forget(lines);
         }
+        findLanguage();
         if (!lines.isEmpty()) {
-            Gloss.fillLines(this, lines, Keep.into(this), new Runnable() {
+            Gloss.fillLines(this, lines, Keep.into(this), turnOnPhone() ? turnFrom : null, new Runnable() {
                 public void run() {
                     if (turnSoon) {
                         return;
@@ -2082,8 +2220,35 @@ public final class Main extends Activity {
     private View turnScreen() {
         ScrollView[] holder = new ScrollView[1];
         LinearLayout c = column(holder);
-        boolean phone = "phone".equals(Keep.mt(this)) && Local.ready(this) && "ru".equals(Keep.into(this));
+        boolean phone = turnOnPhone();
         head(c, Words.s("turn_title"), Words.s(phone ? "turn_where_phone" : "turn_where_net"));
+        if (phone) {
+            Local.refresh(this, null);
+            /* From which language: found by itself, or one chosen among those the phone holds. */
+            Flow from = new Flow(this, Round.dp(8));
+            from.addView(capsule((turnFrom == null ? "\u2713  " : "") + Words.s("turn_auto"), turnFrom == null,
+                new View.OnClickListener() {
+                    public void onClick(View v) {
+                        turnFrom = null;
+                        show(TURN);
+                        turnNow(true);
+                    }
+                }));
+            for (final String l : Local.languages(this)) {
+                if (!Local.canTurn(this, l)) {
+                    continue;
+                }
+                boolean on = l.equals(turnFrom);
+                from.addView(capsule((on ? "\u2713  " : "") + language(l), on, new View.OnClickListener() {
+                    public void onClick(View v) {
+                        turnFrom = l;
+                        show(TURN);
+                        turnNow(true);
+                    }
+                }));
+            }
+            c.addView(from, wideAt(10));
+        }
         final EditText field = new EditText(this);
         Letter.set(field, Letter.BODY_L);
         field.setTextColor(Tone.of(Tone.ON_SURFACE));
@@ -2205,8 +2370,39 @@ public final class Main extends Activity {
         String state = needed == 0 ? Words.s("turn_same")
             : waiting > 0 ? Words.s("turn_waiting")
             : missing > 0 ? Words.s("turn_missing") : "";
+        String lang = turnFrom != null ? turnFrom : turnFound;
+        boolean phone = turnOnPhone();
+        if (phone && needed > 0 && lang.length() > 0 && !"ru".equals(lang)) {
+            String said = Words.s("turn_found").replace("{lang}", language(lang));
+            if (!"en".equals(lang) && Local.canTurn(this, lang)) {
+                said += " \u00B7 " + Words.s("turn_through");
+            }
+            state = state.length() > 0 ? said + " \u00B7 " + state : said;
+        }
         if (state.length() > 0) {
             turnPaper.addView(words(Letter.BODY_S, state, Tone.ON_SURFACE_VARIANT), wide());
+        }
+        if (phone && needed > 0 && lang.length() > 0 && !"ru".equals(lang) && !Local.canTurn(this, lang)) {
+            final String pair = lang + "-en";
+            final String name = language(lang);
+            if (Local.pieces(this).containsKey(pair)) {
+                turnPaper.addView(words(Letter.BODY_M, Words.s("turn_unmet").replace("{lang}", name), Tone.ON_SURFACE),
+                    wideAt(8));
+                if (pair.equals(Local.fetchingPair())) {
+                    turnPaper.addView(words(Letter.BODY_M, Words.s("mt_lang_fetching").replace("{lang}", name)
+                        .replace("{p}", String.valueOf(Local.percent())), Tone.PRIMARY), wideAt(8));
+                } else {
+                    turnPaper.addView(capsule(Words.s("turn_get").replace("{lang}", name)
+                        .replace("{mb}", String.valueOf(Local.megabytes(this, pair))), true, new View.OnClickListener() {
+                            public void onClick(View v) {
+                                fetchLanguage(pair);
+                            }
+                        }), wideAt(8));
+                }
+            } else {
+                turnPaper.addView(words(Letter.BODY_M, Words.s("turn_unmet_none").replace("{lang}", name),
+                    Tone.ON_SURFACE), wideAt(8));
+            }
         }
         turnPaper.addView(sheet, wideAt(state.length() > 0 ? 8 : 0));
         Flow acts = new Flow(this, Round.dp(8));

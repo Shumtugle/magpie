@@ -29,9 +29,14 @@ small.host	lobste.rs
 # the body of an article on a site whose page is known: host, a tab, the class its body carries
 body.habr.com	article-formatted-body
 
+# lines through the translator, {from} the language they are in (auto: found by it), {to} the language wanted
+gloss	https://translate.googleapis.com/translate_a/single?client=gtx&sl={from}&tl={to}&dt=t&q={q}
 # a page read through the translator: {host} with its dots as dashes, {path}, {to} the language
-gloss	https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl={to}&dt=t&q={q}
 translate	https://{host}.translate.goog{path}?_x_tr_sl=auto&_x_tr_tl={to}&_x_tr_hl={to}{query}
+
+# the storehouse of models: its index, and the places a piece of it may be fetched from
+parts.index	https://raw.githubusercontent.com/Shumtugle/aitta/main/index.json
+parts.home	https://raw.githubusercontent.com/Shumtugle/aitta/ https://github.com/Shumtugle/aitta/releases/download/
 
 # the journal application a find can be handed to
 journal	io.github.shumtugle.freud
