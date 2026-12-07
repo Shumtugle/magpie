@@ -1,6 +1,7 @@
 package io.github.shumtugle.magpie;
 
 import android.content.Context;
+import io.github.shumtugle.machine.Machine;
 import android.os.Handler;
 import android.os.Looper;
 import java.io.File;
@@ -21,8 +22,8 @@ import org.json.JSONObject;
 /**
  * Translation made on the phone, without the network: a model fetched once
  * as a piece of the storehouse, kept in the application's own files, and run
- * by the translator built for the phone's processor (Machine), which travels
- * inside the package.
+ * by the translator built for the phone's processor (Machine, shared with
+ * the other applications, its class and library copied in unchanged).
  *
  * The piece is named in assets/parts.json, copied from the storehouse's index
  * when the package is built; only that copy's sums are trusted. Its sources

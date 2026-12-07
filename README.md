@@ -19,7 +19,7 @@ The page with the download: <https://shumtugle.github.io/magpie/>
 | Android | 8.0 and later (`minSdk 26`) |
 | Package | `io.github.shumtugle.magpie` |
 | Licence | MIT |
-| Dependencies | Android platform APIs; one native library for translation on the phone (built from `native/`, its components and licences in `assets/notices.txt`) — no AndroidX |
+| Dependencies | Android platform APIs; one native library for translation on the phone (its components and licences in `assets/notices.txt`) — no AndroidX |
 | Build | `aapt`, `javac`, `dalvik-exchange`, `zipalign`, `apksigner`; one shell script |
 | Network | the sources and the pictures in what is read |
 
@@ -70,11 +70,13 @@ and `apksigner verify --print-certs magpie-<version>.apk` shows it.
 
 ```sh
 KEYSTORE=<your keystore> KSPASS=<its password> SDK=<android-33.jar> \
-  MACHINE=<libmachine.so, built from native/ for arm64-v8a> \
+  MACHINE=<libmachine.so for arm64-v8a> \
   sh build.sh magpie-<version>
 ```
 
-`native/` is a thin bridge from `Machine.java` to the translation engine;
-built for 64-bit ARM with the Android NDK, it is one library that goes into
-`lib/`. The model itself is not in the package. `assets/parts.json`
+The translator is shared: its library, its class
+(`src/io/github/shumtugle/machine/Machine.java`, copied in unchanged) and the
+script that builds the library live in their own repository,
+<https://github.com/Shumtugle/machine>. The library goes into `lib/`; the
+model itself is not in the package. `assets/parts.json`
 names the model's piece, its size and sums, and where it is fetched from.

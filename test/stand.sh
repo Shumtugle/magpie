@@ -10,7 +10,7 @@ JSON=${JSON:-$HOME/sdk/json.jar}
 RUN=$(mktemp -d)
 if [ -d magpie/src ]; then TREE=magpie; else TREE=.; fi
 S=$TREE/src/io/github/shumtugle/magpie
-F=$(ls $S/*.java | grep -v -e Main.java -e Scale.java -e Bloom.java -e Blob.java -e Glyph.java -e Flow.java -e Handout.java -e Pie.java)
+F=$(ls $S/*.java $TREE/src/io/github/shumtugle/machine/*.java | grep -v -e Main.java -e Scale.java -e Bloom.java -e Blob.java -e Glyph.java -e Flow.java -e Handout.java -e Pie.java)
 rm -rf "$OUTD"; mkdir -p "$OUTD"
 javac -nowarn -encoding UTF-8 -source 8 -target 8 -cp "$JSON:$SDK" -d "$RUN" $F test/io/github/shumtugle/magpie/*.java 2>&1 \
   | grep -v '^Note\|^warning\|^1 warning\|Picked up' | head -20 || true

@@ -1,12 +1,11 @@
-Translation on the phone: third-party components inside lib/arm64-v8a/libmachine.so
+Third-party components inside libmachine.so
 
 The native translator in this package is built from the open sources listed
 below, unchanged except for the build patches named in the wrapper. The
 MPL-2.0 sources (the translation engine) are available at
 https://github.com/mozilla/translations (revision dd8b15a05c584df1e527c291d3b3bb91a70b4324);
 the wrapper at https://github.com/duckduckgo/translate-kit (revision
-afa99dbb8e60c0788121c8ea8f068274edf3bb7b); the bridge in this application
-source, folder native/.
+afa99dbb8e60c0788121c8ea8f068274edf3bb7b); the bridge in https://github.com/Shumtugle/machine, folder native/.
 
 ==============================================================================
 translate-kit
