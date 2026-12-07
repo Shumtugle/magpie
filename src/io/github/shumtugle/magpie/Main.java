@@ -162,6 +162,12 @@ public final class Main extends Activity {
         if (intent == null) {
             return;
         }
+        /* The translator's own icon, or the shortcut on Magpie's: the translator, empty. */
+        if (Intent.ACTION_MAIN.equals(intent.getAction()) && intent.getComponent() != null
+            && intent.getComponent().getClassName().endsWith(".Translator")) {
+            turn("");
+            return;
+        }
         if (Intent.ACTION_PROCESS_TEXT.equals(intent.getAction())) {
             CharSequence chosen = intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT);
             Trace.note("chosen in: " + (chosen == null ? 0 : chosen.length()) + " letters");

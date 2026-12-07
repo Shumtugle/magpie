@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Held, the Magpie icon offers the translator, empty. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="turn"
+        android:enabled="true"
+        android:icon="@mipmap/ic_turn"
+        android:shortcutShortLabel="@string/turn_app">
+        <intent
+            android:action="android.intent.action.MAIN"
+            android:targetPackage="io.github.shumtugle.magpie"
+            android:targetClass="io.github.shumtugle.magpie.Translator" />
+    </shortcut>
+</shortcuts>

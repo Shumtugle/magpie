@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The translator's mark: two speech bubbles, the first with a letter in it, the second with
+     lines of paper, and the magpie's bright spark above them. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#4A3F8C"
+        android:pathData="M32,28H56A6,6 0,0 1,62 34V50A6,6 0,0 1,56 56H40L30,64L32,56A6,6 0,0 1,26 50V34A6,6 0,0 1,32 28Z" />
+    <path android:strokeColor="#F6F4EF" android:strokeWidth="3" android:strokeLineCap="round"
+        android:strokeLineJoin="round" android:fillColor="#00000000"
+        android:pathData="M31,49L38,33L45,49M34,43H42" />
+    <path android:fillColor="#1E6E7E"
+        android:pathData="M50,44H76A6,6 0,0 1,82 50V68A6,6 0,0 1,76 74H72L78,82L64,74H50A6,6 0,0 1,44 68V50A6,6 0,0 1,50 44Z" />
+    <path android:fillColor="#F6F4EF"
+        android:pathData="M51,52H75V54.5H51Z M51,58H71V60.5H51Z M51,64H67V66.5H51Z" />
+    <path android:fillColor="#E9B949"
+        android:pathData="M78,20L80,27L87,29L80,31L78,38L76,31L69,29L76,27Z" />
+</vector>

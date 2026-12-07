@@ -2,4 +2,5 @@
 <resources>
     <string name="app_name">Magpie</string>
     <string name="turn_label">Translate in Magpie</string>
+    <string name="turn_app">Translate</string>
 </resources>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The translator's mark in one colour, for themed icons. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M32,28H56A6,6 0,0 1,62 34V50A6,6 0,0 1,56 56H40L30,64L32,56A6,6 0,0 1,26 50V34A6,6 0,0 1,32 28Z" />
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M50,44H76A6,6 0,0 1,82 50V68A6,6 0,0 1,76 74H72L78,82L64,74H50A6,6 0,0 1,44 68V50A6,6 0,0 1,50 44Z" />
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M78,20L80,27L87,29L80,31L78,38L76,31L69,29L76,27Z" />
+</vector>

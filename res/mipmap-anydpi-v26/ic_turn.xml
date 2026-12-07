@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The translator's own icon: the magpie's pale ground, two bubbles and a spark. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/ic_back" />
+    <foreground android:drawable="@drawable/turn_fg" />
+    <monochrome android:drawable="@drawable/turn_mono" />
+</adaptive-icon>
