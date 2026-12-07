@@ -573,7 +573,8 @@ final class Local {
             said = "";
         }
         boolean sure = !said.endsWith("?");
-        String code = said.replace("?", "");
+        /* A script named after the language (Chinese in its traditional letters) is the same language here. */
+        String code = said.replace("?", "").replaceAll("-.*$", "");
         if (code.length() == 0 || (!sure && latin(line))) {
             return latin(line) ? "en" : code;
         }
