@@ -163,6 +163,22 @@ public class Probe {
     String gs = Gloss.gist(longer.toString());
     check("a long gist is cut at a word: " + gs.length(), gs.length() <= Gloss.GIST + 1 && gs.endsWith("\u2026") && !gs.contains("\n"));
 
+    System.out.println("a paragraph in pieces");
+    StringBuilder para = new StringBuilder();
+    for (int k = 0; k < 40; k++) { para.append("Sentence number ").append(k).append(" says a little more than the last one did. "); }
+    java.util.List<String> ps = Gloss.pieces(para.toString(), Gloss.PIECE);
+    boolean short_ = true, ends = true;
+    for (int k = 0; k < ps.size(); k++) { short_ &= ps.get(k).length() <= Gloss.PIECE; if (k < ps.size() - 1) ends &= ps.get(k).endsWith("."); }
+    StringBuilder back = new StringBuilder();
+    for (String piece : ps) { back.append(back.length() > 0 ? " " : "").append(piece); }
+    check("a long paragraph in pieces, each short: " + ps.size(), ps.size() > 1 && short_);
+    check("cut where sentences end", ends);
+    check("put together, the paragraph again", back.toString().equals(Gloss.key(para.toString())));
+    check("a short one whole", Gloss.pieces("One line.", Gloss.PIECE).size() == 1);
+    StringBuilder run = new StringBuilder();
+    for (int k = 0; k < 300; k++) { run.append("word "); }
+    check("no sentence ends: cut at a space", Gloss.pieces(run.toString(), Gloss.PIECE).get(0).endsWith("word"));
+
     System.out.println("a list of lists");
     String opml = raw("lists.opml");
     ArrayList<String> ls = Opml.addresses(opml);

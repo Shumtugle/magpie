@@ -37,10 +37,11 @@ public final class Words {
         "no_list", "list_there", "list_added", "read_here", "share_link", "shelf", "shelf_what",
         "shelf_empty", "settings", "sources", "site_lists", "remove", "add_list",
         "site_list_hint", "blogs", "blogs_none", "add_blog", "blog_hint", "import_lists",
-        "imported", "import_none", "actions", "actions_pills", "actions_ring", "actions_ring_how",
-        "web_translated", "web_original", "translate_into", "gloss", "gloss_on", "gloss_off",
-        "gloss_how", "change", "into_hint", "journal", "journal_open", "journal_what",
-        "journal_copy", "not_address", "scale_where", "ago_now", "ago_min", "ago_hour", "ago_day",
+        "imported", "import_none", "original", "glossed_note", "web_through", "actions",
+        "actions_pills", "actions_ring", "actions_ring_how", "web_translated", "web_original",
+        "translate_into", "gloss", "gloss_on", "gloss_off", "gloss_how", "change", "into_hint",
+        "journal", "journal_open", "journal_what", "journal_copy", "not_address", "scale_where",
+        "ago_now", "ago_min", "ago_hour", "ago_day",
     };
 
     private static final String[] EN = {
@@ -108,6 +109,9 @@ public final class Words {
         "bring the lists from another reader (OPML)",
         "new lists: {n} of {m}",
         "no lists found in the file",
+        "as written",
+        "translated here; a touch on a paragraph shows it as written",
+        "the page through the translator",
         "what can be done with a piece",
         "capsules",
         "Magpie",

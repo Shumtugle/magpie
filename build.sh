@@ -1,7 +1,7 @@
 #!/bin/sh
 set -e
 SDK=${SDK:-$HOME/sdk/android-33.jar}
-NAME=${1:-magpie-0.1.5}
+NAME=${1:-magpie-0.1.6}
 OUT=$PWD/out
 rm -rf build "$OUT"; mkdir -p build/classes build/gen build/assets/modules "$OUT"
 

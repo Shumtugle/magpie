@@ -263,3 +263,12 @@ web_translated	Перевод — коснись, будет оригинал
 
 # the original; touch for the translation
 web_original	Оригинал — коснись, будет перевод
+
+# as written
+original	Оригинал
+
+# translated here; a touch on a paragraph shows it as written
+glossed_note	Переведено здесь; касание абзаца — как написано
+
+# the page through the translator
+web_through	Страница через переводчик

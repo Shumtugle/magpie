@@ -82,6 +82,11 @@ public final class Main extends Activity {
     private ArrayList<Item> stream = new ArrayList<Item>();
     /** Whether the cards show their lines translated. */
     private boolean glossing = true;
+    /** The piece read in the language asked for, in its own type; the paragraphs touched back to how they were written. */
+    private boolean readGloss = true;
+    private final java.util.HashSet<Integer> asWritten = new java.util.HashSet<Integer>();
+    /** The piece open is written in another language than the one asked for. */
+    private boolean foreign;
     private List<String> silent = new ArrayList<String>();
     /** Which source the stream shows, or empty for all. */
     private String only = "";
@@ -909,6 +914,9 @@ public final class Main extends Activity {
     private void open(final Item i) {
         piece = i;
         article = null;
+        readGloss = glossing;
+        asWritten.clear();
+        foreign = false;
         if (READ.equals(front())) {
             /* Another piece in the same place begins at its top. */
             View there = scenes.get(scenes.size() - 1);
@@ -968,7 +976,8 @@ public final class Main extends Activity {
             sourceRole(i.source));
         c.addView(src, wide());
         String name = article != null && article.title.length() > 0 ? article.title : i.title;
-        c.addView(Letter.serif(words(Letter.HEADLINE_M, name, Tone.ON_SURFACE)), wideAt(8));
+        String nameShown = glossedLine(name);
+        c.addView(Letter.serif(words(Letter.HEADLINE_M, nameShown != null ? nameShown : name, Tone.ON_SURFACE)), wideAt(8));
         String meta = article != null ? article.meta() : "";
         if (Keep.ring(this)) {
             /* The doings wait in a ring: one mark beside the line of who and when, and the round button held. */
@@ -1006,9 +1015,21 @@ public final class Main extends Activity {
                 }
             }), wideAt(12));
         } else {
+            foreign = glossReading(name);
+            if (foreign && readGloss) {
+                LinearLayout note = new LinearLayout(this);
+                note.setOrientation(LinearLayout.VERTICAL);
+                note.addView(words(Letter.BODY_S, Words.s("glossed_note"), Tone.ON_SURFACE_VARIANT), wide());
+                note.addView(capsule(Words.s("web_through"), false, new View.OnClickListener() {
+                    public void onClick(View v) {
+                        translate(piece);
+                    }
+                }), wideAt(8));
+                c.addView(note, wideAt(16));
+            }
             int width = getResources().getDisplayMetrics().widthPixels - Round.dp(52);
             for (int k = 0; k < article.blocks.size(); k++) {
-                View v = block(article.blocks.get(k), width);
+                View v = block(article.blocks.get(k), width, k);
                 blockViews.add(v);
                 c.addView(v, wideAt(k == 0 ? 22 : spaceBefore(article.blocks.get(k))));
             }
@@ -1048,12 +1069,64 @@ public final class Main extends Activity {
         }
     }
 
+    /**
+     * The piece's words sent for translation when it is to be read so: the
+     * name, and every paragraph, heading, item, quotation and caption, each
+     * in pieces short enough for a bundle. True when any of them needs it.
+     */
+    private boolean glossReading(String name) {
+        if (article == null) {
+            return false;
+        }
+        String into = Keep.into(this);
+        ArrayList<String> lines = new ArrayList<String>(Gloss.pieces(name, Gloss.PIECE));
+        for (Article.Block b : article.blocks) {
+            if (b.kind != Article.CODE && b.kind != Article.RULE && b.text.length() > 0) {
+                lines.addAll(Gloss.pieces(b.text, Gloss.PIECE));
+            }
+        }
+        boolean any = false;
+        for (String l : lines) {
+            if (Gloss.needs(l, into)) {
+                any = true;
+                break;
+            }
+        }
+        if (any && readGloss) {
+            Gloss.fillLines(this, lines, into, new Runnable() {
+                public void run() {
+                    if (!isFinishing()) {
+                        soon(READ);
+                    }
+                }
+            });
+        }
+        return any;
+    }
+
+    /** A line of the piece in the language asked for, once all of it is kept; nothing while it is not. */
+    private String glossedLine(String text) {
+        return readGloss ? Gloss.whole(this, text, Keep.into(this)) : null;
+    }
+
     /** One block as the eye should take it. */
-    private View block(Article.Block b, int width) {
+    private View block(Article.Block b, int width, final int at) {
+        final String turned = asWritten.contains(at) ? null : glossedLine(b.text);
         switch (b.kind) {
             case Article.HEAD: {
-                TextView t = Letter.serif(words(b.level <= 2 ? Letter.TITLE_L : Letter.TITLE_M, b.text, Tone.ON_SURFACE));
+                final String written = b.text;
+                final TextView t = Letter.serif(words(b.level <= 2 ? Letter.TITLE_L : Letter.TITLE_M,
+                    turned != null ? turned : b.text, Tone.ON_SURFACE));
                 t.setTypeface(t.getTypeface(), Typeface.BOLD);
+                if (turned != null) {
+                    t.setOnClickListener(new View.OnClickListener() {
+                        public void onClick(View v) {
+                            asWritten.add(at);
+                            t.setText(written);
+                            t.setOnClickListener(null);
+                        }
+                    });
+                }
                 return t;
             }
             case Article.CODE: {
@@ -1076,7 +1149,7 @@ public final class Main extends Activity {
                 box.addView(img, wide());
                 Pictures.into(img, b.src, width);
                 if (b.text.length() > 0) {
-                    TextView cap = words(Letter.BODY_S, b.text, Tone.ON_SURFACE_VARIANT);
+                    TextView cap = words(Letter.BODY_S, turned != null ? turned : b.text, Tone.ON_SURFACE_VARIANT);
                     box.addView(cap, wideAt(6));
                 }
                 return box;
@@ -1088,16 +1161,32 @@ public final class Main extends Activity {
                 return line;
             }
             default: {
-                String text = b.kind == Article.ITEM
-                    ? (b.number > 0 ? b.number + ".  " : "•  ") + b.text : b.text;
+                String mark = b.kind == Article.ITEM ? (b.number > 0 ? b.number + ".  " : "•  ") : "";
+                String text = mark + b.text;
                 int shift = b.kind == Article.ITEM ? (b.number > 0 ? String.valueOf(b.number).length() + 3 : 3) : 0;
-                TextView t = Letter.serif(Letter.set(new TextView(this), Letter.BODY_L));
+                final TextView t = Letter.serif(Letter.set(new TextView(this), Letter.BODY_L));
                 t.setTextColor(col(b.kind == Article.QUOTE ? Tone.ON_SURFACE_VARIANT : Tone.ON_SURFACE));
                 t.setLineSpacing(0f, 1.3f);
-                t.setText(linked(text, b.links, shift));
-                t.setTextIsSelectable(true);
-                t.setMovementMethod(LinkMovementMethod.getInstance());
                 t.setHighlightColor(col(Tone.PRIMARY) & 0x40FFFFFF);
+                final CharSequence written = linked(text, b.links, shift);
+                if (turned != null) {
+                    /* Translated, the paragraph has no links: its words moved. A touch brings it back as written, links and all. */
+                    t.setText(mark + turned);
+                    t.setOnClickListener(new View.OnClickListener() {
+                        public void onClick(View v) {
+                            asWritten.add(at);
+                            t.setOnClickListener(null);
+                            t.setClickable(false);
+                            t.setText(written);
+                            t.setTextIsSelectable(true);
+                            t.setMovementMethod(LinkMovementMethod.getInstance());
+                        }
+                    });
+                } else {
+                    t.setText(written);
+                    t.setTextIsSelectable(true);
+                    t.setMovementMethod(LinkMovementMethod.getInstance());
+                }
                 if (b.kind == Article.ITEM) {
                     t.setPadding(Round.dp(14 * (b.level - 1)), 0, 0, 0);
                 }
@@ -1203,9 +1292,16 @@ public final class Main extends Activity {
                 toggleKept(i);
             }
         }));
-        out.add(new Pie.Slice(Glyph.LANGUAGE, Words.s("translate"), new Runnable() {
+        out.add(new Pie.Slice(Glyph.LANGUAGE, foreign && readGloss ? Words.s("original") : Words.s("translate"), new Runnable() {
             public void run() {
-                translate(i);
+                if (!foreign) {
+                    /* Nothing to translate in place: the page itself, through the translator. */
+                    translate(i);
+                    return;
+                }
+                readGloss = !readGloss;
+                asWritten.clear();
+                redraw(READ);
             }
         }));
         out.add(new Pie.Slice(Glyph.OPEN, Words.s("in_browser"), new Runnable() {

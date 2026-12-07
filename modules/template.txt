@@ -195,6 +195,15 @@ imported
 # no lists found in the file
 import_none	
 
+# as written
+original	
+
+# translated here; a touch on a paragraph shows it as written
+glossed_note	
+
+# the page through the translator
+web_through	
+
 # what can be done with a piece
 actions	
 

@@ -99,6 +99,54 @@ final class Gloss {
         return intoCyrillic ? !mostlyCyrillic : mostlyCyrillic || !"en".equals(into);
     }
 
+    /** A piece shorter than this goes to the translator whole; a longer one in parts. */
+    static final int PIECE = 900;
+
+    /**
+     * A paragraph parted where its sentences end, each part under the length
+     * given, so a long one still goes in a bundle. A sentence longer than that
+     * is cut at a space. The parts put together with spaces are the paragraph.
+     */
+    static List<String> pieces(String text, int most) {
+        List<String> out = new ArrayList<String>();
+        String s = key(text);
+        while (s.length() > most) {
+            int cut = -1;
+            for (int k = most; k > most / 3; k--) {
+                char c = s.charAt(k - 1);
+                if ((c == '.' || c == '!' || c == '?' || c == ';') && s.charAt(k) == ' ') {
+                    cut = k;
+                    break;
+                }
+            }
+            if (cut < 0) {
+                cut = s.lastIndexOf(' ', most);
+            }
+            if (cut <= 0) {
+                cut = most;
+            }
+            out.add(s.substring(0, cut).trim());
+            s = s.substring(cut).trim();
+        }
+        if (s.length() > 0) {
+            out.add(s);
+        }
+        return out;
+    }
+
+    /** A paragraph in the language asked for, when every piece of it is kept; otherwise nothing. */
+    static synchronized String whole(Context context, String text, String into) {
+        StringBuilder b = new StringBuilder();
+        for (String p : pieces(text, PIECE)) {
+            String t = load(context, into).get(p);
+            if (t == null) {
+                return null;
+            }
+            b.append(b.length() > 0 ? " " : "").append(t);
+        }
+        return b.length() > 0 ? b.toString() : null;
+    }
+
     /** Lines parted into bundles, each under the length given, each line whole. */
     static List<List<String>> bundles(List<String> lines, int most) {
         List<List<String>> out = new ArrayList<List<String>>();
@@ -154,21 +202,28 @@ final class Gloss {
 
     /** Every line of these items that a card would show and that is not yet translated. */
     static synchronized List<String> wanted(Context context, List<Item> items, String into) {
+        List<String> lines = new ArrayList<String>();
+        for (Item i : items) {
+            lines.add(key(i.title));
+            lines.add(gist(i.summary));
+        }
+        return wantedOf(context, lines, into);
+    }
+
+    /** Of these lines, the ones worth sending that are not yet translated, each once. */
+    static synchronized List<String> wantedOf(Context context, List<String> lines, String into) {
         Map<String, String> have = load(context, into);
         long now = System.currentTimeMillis();
         LinkedHashMap<String, Boolean> want = new LinkedHashMap<String, Boolean>();
-        for (Item i : items) {
-            String[] both = {key(i.title), gist(i.summary)};
-            for (String l : both) {
-                if (l.length() == 0 || have.containsKey(l) || asking.contains(l) || !needs(l, into)) {
-                    continue;
-                }
-                Long when = failed.get(l);
-                if (when != null && now - when < REST) {
-                    continue;
-                }
-                want.put(l, Boolean.TRUE);
+        for (String l : lines) {
+            if (l.length() == 0 || have.containsKey(l) || asking.contains(l) || !needs(l, into)) {
+                continue;
             }
+            Long when = failed.get(l);
+            if (when != null && now - when < REST) {
+                continue;
+            }
+            want.put(l, Boolean.TRUE);
         }
         return new ArrayList<String>(want.keySet());
     }
@@ -179,9 +234,16 @@ final class Gloss {
      * and only then, so it can redraw without asking for more.
      */
     static void fill(final Context context, List<Item> items, final String into, final Runnable learned) {
-        final List<String> want;
+        start(context, wanted(context, items, into), into, learned);
+    }
+
+    /** The same for lines of a piece being read: its paragraphs, already parted into pieces. */
+    static void fillLines(final Context context, List<String> lines, final String into, final Runnable learned) {
+        start(context, wantedOf(context, lines, into), into, learned);
+    }
+
+    private static void start(final Context context, final List<String> want, final String into, final Runnable learned) {
         synchronized (Gloss.class) {
-            want = wanted(context, items, into);
             if (want.isEmpty()) {
                 return;
             }
