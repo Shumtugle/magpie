@@ -302,3 +302,51 @@ mt_fallback	Если переводчик в сети молчит, телефо
 
 # take the model off the phone
 mt_remove	Удалить модель с телефона
+
+# translation
+turn_title	Перевод
+
+# on the phone, without the network
+turn_where_phone	На телефоне, без сети
+
+# through the network
+turn_where_net	Через сеть
+
+# English text, or a link
+turn_hint	Текст по-английски или ссылка
+
+# translate
+turn_go	Перевести
+
+# paste
+turn_paste	Вставить
+
+# clear
+turn_clear	Очистить
+
+# open as a piece
+turn_open	Открыть как статью
+
+# copy the translation
+turn_copy	Копировать перевод
+
+# share the translation
+turn_share	Поделиться переводом
+
+# translating
+turn_waiting	Перевожу…
+
+# already in the language of the translation
+turn_same	Уже на языке перевода
+
+# some paragraphs did not come back; translate tries them again
+turn_missing	Часть абзацев не перевелась — «Перевести» попробует снова
+
+# Paste or type a text above. From any application, share a text to Magpie, or choose words and pick Magpie in the menu over them.
+turn_empty	Вставь или набери текст выше. Из любого приложения — «Поделиться» → Magpie, или выдели слова и выбери Magpie в меню над ними.
+
+# open the translator
+turn_open_app	Открыть переводчик
+
+# held, the language mark above the stream opens it too
+turn_how	Ещё — долгим нажатием на значок языка над лентой

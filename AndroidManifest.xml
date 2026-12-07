@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="io.github.shumtugle.magpie"
-    android:versionCode="109"
-    android:versionName="0.1.9">
+    android:versionCode="110"
+    android:versionName="0.1.10">
 
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
 
@@ -29,13 +29,25 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- A page shared from a browser opens here, to be read, kept, or sent on. -->
+            <!-- A page shared from a browser opens here, to be read, kept, or sent on; other words shared go to the translator. -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+        <!-- Words chosen in any application's text: the menu over them offers to translate them here. -->
+        <activity-alias
+            android:name=".Turn"
+            android:targetActivity=".Main"
+            android:label="@string/turn_label"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity-alias>
         <!-- Files made here are handed out through this, for reading only, to whoever is given the link. -->
         <provider
             android:name=".Handout"

@@ -147,6 +147,18 @@ final class Gloss {
         return b.length() > 0 ? b.toString() : null;
     }
 
+    /** True while a line is on its way to a translator and has not come back. */
+    static synchronized boolean pending(String line) {
+        return asking.contains(key(line));
+    }
+
+    /** Lines that failed are tried again at once when asked for, not after the rest. */
+    static synchronized void forget(List<String> lines) {
+        for (String l : lines) {
+            failed.remove(key(l));
+        }
+    }
+
     /** Lines parted into bundles, each under the length given, each line whole. */
     static List<List<String>> bundles(List<String> lines, int most) {
         List<List<String>> out = new ArrayList<List<String>>();

@@ -60,6 +60,7 @@ public final class Main extends Activity {
     private static final String SETTINGS = "settings";
     private static final String JOURNAL = "journal";
     private static final String WEB = "web";
+    private static final String TURN = "turn";
 
     private static final int SAVE_AS = 7;
     private static final int OPEN_LIST = 8;
@@ -152,15 +153,30 @@ public final class Main extends Activity {
         handle(intent);
     }
 
-    /** An address shared in from elsewhere is opened as a piece to read. */
+    /**
+     * What comes in from elsewhere: an address shared from a browser is opened
+     * as a piece to read; words shared or chosen in another application's text
+     * go to the translator.
+     */
     private void handle(Intent intent) {
-        if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) {
+        if (intent == null) {
+            return;
+        }
+        if (Intent.ACTION_PROCESS_TEXT.equals(intent.getAction())) {
+            CharSequence chosen = intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT);
+            Trace.note("chosen in: " + (chosen == null ? 0 : chosen.length()) + " letters");
+            turn(chosen == null ? "" : chosen.toString());
+            return;
+        }
+        if (!Intent.ACTION_SEND.equals(intent.getAction())) {
             return;
         }
         CharSequence text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
         String address = Feed.address(text == null ? "" : text.toString());
-        if (address == null) {
-            flash(Words.s("not_address"));
+        /* An address with a few words around it is a page; more words than that are something to read here. */
+        if (address == null || text.toString().replace(address, "").trim().length() > 240) {
+            Trace.note("shared in: " + (text == null ? 0 : text.length()) + " letters to translate");
+            turn(text == null ? "" : text.toString());
             return;
         }
         Item i = new Item();
@@ -430,6 +446,8 @@ public final class Main extends Activity {
             made = settingsScreen();
         } else if (WEB.equals(screen)) {
             made = webScreen();
+        } else if (TURN.equals(screen)) {
+            made = turnScreen();
         } else {
             made = journalScreen();
         }
@@ -500,6 +518,9 @@ public final class Main extends Activity {
             hereWord.setText(piece.host());
         } else if (SEARCH.equals(f)) {
             hereWord.setText(asked);
+        } else if (TURN.equals(f)) {
+            hereMark.kind(Glyph.LANGUAGE);
+            hereWord.setText(Words.s("turn_title"));
         } else {
             hereWord.setText(Words.s("search_hint"));
         }
@@ -831,6 +852,13 @@ public final class Main extends Activity {
             public void onClick(View v) {
                 setGloss(!glossing);
                 flash(Words.s(glossing ? "gloss_on" : "gloss_off"));
+            }
+        });
+        /* Held, the mark opens the translator. */
+        g.setOnLongClickListener(new View.OnLongClickListener() {
+            public boolean onLongClick(View v) {
+                turn(turnText);
+                return true;
             }
         });
         return g;
@@ -1906,6 +1934,12 @@ public final class Main extends Activity {
             }
         }), wideAt(10));
         c.addView(words(Letter.BODY_M, Words.s("gloss_how"), Tone.ON_SURFACE_VARIANT), wideAt(8));
+        c.addView(capsule(Words.s("turn_open_app"), false, new View.OnClickListener() {
+            public void onClick(View v) {
+                turn(turnText);
+            }
+        }), wideAt(10));
+        c.addView(words(Letter.BODY_S, Words.s("turn_how"), Tone.ON_SURFACE_VARIANT), wideAt(8));
         phoneTranslation(c);
 
         c.addView(words(Letter.LABEL_L, Words.s("journal"), Tone.PRIMARY), wideAt(26));
@@ -1973,6 +2007,221 @@ public final class Main extends Activity {
                 }
             }), wideAt(10));
         }
+    }
+
+    // ------------------------------------------------------------------ the translator
+
+    /** The words on the translator's left page, kept across redraws and visits. */
+    private String turnText = "";
+    /** The translator's right page, filled again in place as lines come back, so the field keeps its cursor. */
+    private LinearLayout turnPaper;
+    private boolean turnSoon;
+    private final Runnable turnLater = new Runnable() {
+        public void run() {
+            turnNow(true);
+        }
+    };
+
+    /** The translator opened with these words, and asked at once. */
+    private void turn(String text) {
+        turnText = text == null ? "" : text.trim();
+        if (TURN.equals(front())) {
+            show(TURN);
+        } else {
+            go(TURN);
+        }
+        turnNow(false);
+    }
+
+    /** The paragraphs of the words, each in pieces short enough for a translator. */
+    private static ArrayList<String> paragraphs(String text) {
+        ArrayList<String> out = new ArrayList<String>();
+        for (String p : text.split("\\n")) {
+            String k = Gloss.key(p);
+            if (k.length() > 0) {
+                out.add(k);
+            }
+        }
+        return out;
+    }
+
+    /** Asks for whatever the words still lack; again is a fresh try for lines that failed before. */
+    private void turnNow(boolean again) {
+        ArrayList<String> lines = new ArrayList<String>();
+        for (String p : paragraphs(turnText)) {
+            lines.addAll(Gloss.pieces(p, Gloss.PIECE));
+        }
+        if (again) {
+            Gloss.forget(lines);
+        }
+        if (!lines.isEmpty()) {
+            Gloss.fillLines(this, lines, Keep.into(this), new Runnable() {
+                public void run() {
+                    if (turnSoon) {
+                        return;
+                    }
+                    turnSoon = true;
+                    main.postDelayed(new Runnable() {
+                        public void run() {
+                            turnSoon = false;
+                            paintTurn();
+                        }
+                    }, 400);
+                }
+            });
+        }
+        paintTurn();
+    }
+
+    private View turnScreen() {
+        ScrollView[] holder = new ScrollView[1];
+        LinearLayout c = column(holder);
+        boolean phone = "phone".equals(Keep.mt(this)) && Local.ready(this) && "ru".equals(Keep.into(this));
+        head(c, Words.s("turn_title"), Words.s(phone ? "turn_where_phone" : "turn_where_net"));
+        final EditText field = new EditText(this);
+        Letter.set(field, Letter.BODY_L);
+        field.setTextColor(Tone.of(Tone.ON_SURFACE));
+        field.setHintTextColor(Tone.of(Tone.ON_SURFACE_VARIANT));
+        field.setHint(Words.s("turn_hint"));
+        field.setText(turnText);
+        field.setMinLines(4);
+        field.setMaxLines(12);
+        field.setGravity(Gravity.TOP | Gravity.START);
+        field.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        field.setPadding(Round.dp(16), Round.dp(14), Round.dp(16), Round.dp(14));
+        field.setBackground(Round.box(Tone.of(Tone.SURFACE_CONTAINER), Round.L));
+        field.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int n) {
+            }
+
+            public void onTextChanged(CharSequence s, int a, int b, int n) {
+            }
+
+            public void afterTextChanged(android.text.Editable s) {
+                turnText = s.toString();
+                /* A pause in typing is the moment to ask. */
+                main.removeCallbacks(turnLater);
+                main.postDelayed(turnLater, 900);
+            }
+        });
+        c.addView(field, wideAt(18));
+        Flow acts = new Flow(this, Round.dp(8));
+        acts.addView(capsule(Words.s("turn_go"), true, new View.OnClickListener() {
+            public void onClick(View v) {
+                keyboard(false);
+                turnNow(true);
+            }
+        }));
+        acts.addView(capsule(Words.s("turn_paste"), false, new View.OnClickListener() {
+            public void onClick(View v) {
+                ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                ClipData d = cm.getPrimaryClip();
+                if (d != null && d.getItemCount() > 0) {
+                    CharSequence t = d.getItemAt(0).coerceToText(Main.this);
+                    turn(t == null ? "" : t.toString());
+                }
+            }
+        }));
+        acts.addView(capsule(Words.s("turn_clear"), false, new View.OnClickListener() {
+            public void onClick(View v) {
+                turn("");
+            }
+        }));
+        final String address = Feed.address(turnText);
+        if (address != null && turnText.replace(address, "").trim().length() < 240) {
+            acts.addView(capsule(Words.s("turn_open"), false, new View.OnClickListener() {
+                public void onClick(View v) {
+                    Item i = new Item();
+                    i.source = Item.BLOG;
+                    i.link = Sources.clean(address);
+                    i.id = i.link;
+                    i.title = turnText.replace(address, "").trim();
+                    open(i);
+                }
+            }));
+        }
+        c.addView(acts, wideAt(10));
+        turnPaper = new LinearLayout(this);
+        turnPaper.setOrientation(LinearLayout.VERTICAL);
+        c.addView(turnPaper, wideAt(18));
+        paintTurn();
+        return holder[0];
+    }
+
+    /** The right page: each paragraph translated when all of it has come back, as written until then. */
+    private void paintTurn() {
+        if (turnPaper == null || !TURN.equals(front())) {
+            return;
+        }
+        turnPaper.removeAllViews();
+        ArrayList<String> ps = paragraphs(turnText);
+        if (ps.isEmpty()) {
+            turnPaper.addView(words(Letter.BODY_M, Words.s("turn_empty"), Tone.ON_SURFACE_VARIANT), wide());
+            return;
+        }
+        String into = Keep.into(this);
+        LinearLayout sheet = new LinearLayout(this);
+        sheet.setOrientation(LinearLayout.VERTICAL);
+        sheet.setPadding(Round.dp(18), Round.dp(16), Round.dp(18), Round.dp(18));
+        sheet.setBackground(Round.box(Tone.onPaper(Tone.SURFACE), Round.L));
+        final StringBuilder all = new StringBuilder();
+        int waiting = 0;
+        int missing = 0;
+        int needed = 0;
+        for (String p : ps) {
+            String t = Gloss.whole(this, p, into);
+            boolean needs = false;
+            boolean coming = false;
+            for (String piece : Gloss.pieces(p, Gloss.PIECE)) {
+                if (Gloss.needs(piece, into) && Gloss.of(this, piece, into) == null) {
+                    needs = true;
+                    coming |= Gloss.pending(piece);
+                }
+            }
+            needed += needs || t != null ? 1 : 0;
+            if (t == null && needs) {
+                if (coming) {
+                    waiting++;
+                } else {
+                    missing++;
+                }
+            }
+            String shown = t != null ? t : p;
+            all.append(all.length() > 0 ? "\n\n" : "").append(shown);
+            TextView v = Letter.serif(Letter.set(new TextView(this), Letter.BODY_L));
+            v.setText(shown);
+            v.setTextColor(Tone.onPaper(t != null || !needs ? Tone.ON_SURFACE : Tone.ON_SURFACE_VARIANT));
+            v.setLineSpacing(0f, 1.3f);
+            v.setTextIsSelectable(true);
+            sheet.addView(v, wideAt(sheet.getChildCount() == 0 ? 0 : 12));
+        }
+        String state = needed == 0 ? Words.s("turn_same")
+            : waiting > 0 ? Words.s("turn_waiting")
+            : missing > 0 ? Words.s("turn_missing") : "";
+        if (state.length() > 0) {
+            turnPaper.addView(words(Letter.BODY_S, state, Tone.ON_SURFACE_VARIANT), wide());
+        }
+        turnPaper.addView(sheet, wideAt(state.length() > 0 ? 8 : 0));
+        Flow acts = new Flow(this, Round.dp(8));
+        acts.addView(capsule(Words.s("turn_copy"), false, new View.OnClickListener() {
+            public void onClick(View v) {
+                clip("translation", all.toString());
+            }
+        }));
+        acts.addView(capsule(Words.s("turn_share"), false, new View.OnClickListener() {
+            public void onClick(View v) {
+                Intent send = new Intent(Intent.ACTION_SEND);
+                send.setType("text/plain");
+                send.putExtra(Intent.EXTRA_TEXT, all.toString());
+                try {
+                    startActivity(Intent.createChooser(send, Words.s("turn_share")));
+                } catch (Throwable none) {
+                    flash(Words.s("nothing_opens"));
+                }
+            }
+        }));
+        turnPaper.addView(acts, wideAt(10));
     }
 
     private void fetchModel() {
