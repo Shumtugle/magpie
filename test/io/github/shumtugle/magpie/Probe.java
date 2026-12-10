@@ -252,6 +252,12 @@ public class Probe {
     check("addresses written out, the sentence's stops left off", got.size() == 3 && got.get(0).equals("https://github.com/o/r")
         && got.get(1).equals("https://en.example.org/wiki/A_(b)") && got.get(2).equals("github.com/x/y"));
 
+    check("a writer's page is furniture", Links.chrome("https://www.xda-developers.com/author/mahnoor-faisal/") && Links.chrome("https://laptopmag.com/author/mahnoor-faisal"));
+    check("a search engine's settings are furniture", Links.chrome("https://www.google.com/preferences/source?q=xda-developers.com"));
+    check("a sharing button is furniture", Links.chrome("https://twitter.com/intent/tweet?url=x"));
+    check("a piece is no furniture", !Links.chrome("https://www.xda-developers.com/forget-goodreads-use-self-hosted-book-tracker/"));
+    check("a repository's topics page is still a repository's", !Links.chrome("https://github.com/o/r/topics"));
+
     System.out.println("Latin letters");
     check("spelled", Translit.latin(e("spell")).equals("Shchyotka i ya"));
     System.out.println(fails==0 ? "ALL OK" : fails+" FAILED");

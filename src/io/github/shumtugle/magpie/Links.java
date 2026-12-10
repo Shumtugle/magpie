@@ -65,6 +65,20 @@ final class Links {
         return parts[at] + "/" + name;
     }
 
+    /** The site's own furniture around a piece: its writers' pages, its sections, sharing and sign-in, a search engine's settings. */
+    private static final Pattern CHROME = Pattern.compile(
+        "(?i)^https?://[^/]+/(?:[^?#]*/)?(?:author|authors|writer|writers|staff|people|profile|user|users|tag|tags|category|"
+        + "categories|topic|topics|section|about|about-us|contact|contact-us|login|signin|sign-in|register|signup|subscribe|"
+        + "newsletter|newsletters|privacy|privacy-policy|terms|cookies|advertise|careers|jobs)(?:/[^/?#]*)?/?(?:[?#].*)?$"
+        + "|^https?://(?:www\\.)?google\\.[a-z.]+/preferences"
+        + "|^https?://(?:www\\.)?(?:facebook\\.com/sharer|twitter\\.com/intent|x\\.com/intent|linkedin\\.com/share"
+        + "|reddit\\.com/submit|pinterest\\.com/pin/create|t\\.me/share|wa\\.me/|api\\.whatsapp\\.com/send)");
+
+    /** Whether a link is the site's furniture rather than a place the piece speaks of. */
+    static boolean chrome(String href) {
+        return href != null && repo(href).length() == 0 && CHROME.matcher(href).find();
+    }
+
     /** Where an address written in words ends: the stops of the sentence around it are not part of it. */
     static int trimmed(String text, int from, int to) {
         while (to > from) {

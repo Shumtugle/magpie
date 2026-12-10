@@ -1164,7 +1164,16 @@ public final class Main extends Activity {
                 c.addView(v, wideAt(k == 0 ? 22 : spaceBefore(article.blocks.get(k))));
             }
             linksAtEnd(c);
-            c.addView(words(Letter.BODY_S, article.link, Tone.OUTLINE), wideAt(28));
+            /* The piece's own address, live: a touch asks where to open it, the browser among them. */
+            final String self = article.link.length() > 0 ? article.link : i.link;
+            TextView address = words(Letter.BODY_S, self, Tone.LIVE);
+            address.setPaintFlags(address.getPaintFlags() | android.graphics.Paint.UNDERLINE_TEXT_FLAG);
+            address.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    linkMenu(self, article.title.length() > 0 ? article.title : self);
+                }
+            });
+            c.addView(address, wideAt(28));
         }
         frame.addView(holder[0], new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT));
@@ -1496,7 +1505,7 @@ public final class Main extends Activity {
             }
             for (String[] f : found) {
                 if (!f[0].matches("(?i)https?://.+") || f[0].matches("(?i).+\\.(jpe?g|png|gif|webp|svg)([?#].*)?$")
-                    || !seen.add(Feed.canonical(f[0]))) {
+                    || Links.chrome(f[0]) || !seen.add(Feed.canonical(f[0]))) {
                     continue;
                 }
                 (Links.repo(f[0]).length() > 0 ? repos : rest).add(f);
