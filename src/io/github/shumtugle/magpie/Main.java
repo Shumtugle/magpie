@@ -1163,6 +1163,7 @@ public final class Main extends Activity {
                 blockViews.add(v);
                 c.addView(v, wideAt(k == 0 ? 22 : spaceBefore(article.blocks.get(k))));
             }
+            linksAtEnd(c);
             c.addView(words(Letter.BODY_S, article.link, Tone.OUTLINE), wideAt(28));
         }
         frame.addView(holder[0], new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
@@ -1300,10 +1301,19 @@ public final class Main extends Activity {
                 t.setHighlightColor(col(Tone.PRIMARY) & 0x40FFFFFF);
                 final CharSequence written = linked(text, b.links, shift);
                 if (turned != null) {
-                    /* Translated, the paragraph has no links: its words moved. A touch brings it back as written, links and all. */
-                    t.setText(mark + turned);
+                    /*
+                     * Translated, the words of most links moved; a link whose words came through unchanged
+                     * (a name, a repository) stays live, and so does an address written out. The rest are
+                     * at the end of the piece. A touch elsewhere brings the paragraph back as written.
+                     */
+                    t.setText(linkedTurned(mark + turned, b));
+                    t.setMovementMethod(LinkMovementMethod.getInstance());
                     t.setOnClickListener(new View.OnClickListener() {
                         public void onClick(View v) {
+                            /* A touch on a link is the link's, not the paragraph's. */
+                            if (android.os.SystemClock.uptimeMillis() - linkTouchedAt < 600) {
+                                return;
+                            }
                             asWritten.add(at);
                             t.setOnClickListener(null);
                             t.setClickable(false);
@@ -1330,37 +1340,201 @@ public final class Main extends Activity {
         }
     }
 
-    /** Words with their links live: a link opens in this window as a piece of its own. */
+    /** Words with their links live, and addresses written out in them too: a touch on one asks where to open it. */
     private CharSequence linked(String text, List<Article.Link> links, int shift) {
-        if (links.isEmpty()) {
-            return text;
-        }
         SpannableString s = new SpannableString(text);
-        final int ink = col(Tone.LIVE);
         for (final Article.Link l : links) {
             int from = l.from + shift;
             int to = l.to + shift;
             if (from < 0 || to > text.length() || from >= to) {
                 continue;
             }
-            s.setSpan(new ClickableSpan() {
-                @Override
-                public void onClick(View widget) {
-                    Item next = new Item();
-                    next.source = Item.BLOG;
-                    next.link = l.href;
-                    next.id = l.href;
-                    open(next);
-                }
-
-                @Override
-                public void updateDrawState(TextPaint paint) {
-                    paint.setColor(ink);
-                    paint.setUnderlineText(true);
-                }
-            }, from, to, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            live(s, from, to, l.href, text.substring(from, to));
         }
+        written(s, text);
         return s;
+    }
+
+    /** A translated paragraph: the links whose words came through unchanged, found once each, and the addresses in it. */
+    private CharSequence linkedTurned(String text, Article.Block b) {
+        SpannableString s = new SpannableString(text);
+        for (Article.Link l : b.links) {
+            String words = anchor(b, l);
+            if (words.length() < 3) {
+                continue;
+            }
+            int at = text.indexOf(words);
+            if (at >= 0 && text.indexOf(words, at + 1) < 0 && s.getSpans(at, at + words.length(), ClickableSpan.class).length == 0) {
+                live(s, at, at + words.length(), l.href, words);
+            }
+        }
+        written(s, text);
+        return s;
+    }
+
+    /** The words a link is written over. */
+    private static String anchor(Article.Block b, Article.Link l) {
+        return l.from >= 0 && l.to <= b.text.length() && l.from < l.to ? b.text.substring(l.from, l.to).trim() : "";
+    }
+
+    /** Addresses written out in the words, and code hosts named without their scheme, made live where nothing covers them. */
+    private void written(SpannableString s, String text) {
+        java.util.regex.Matcher m = Links.WRITTEN.matcher(text);
+        while (m.find()) {
+            int from = m.start();
+            int to = Links.trimmed(text, from, m.end());
+            if (to <= from || s.getSpans(from, to, ClickableSpan.class).length > 0) {
+                continue;
+            }
+            String href = text.substring(from, to);
+            if (!href.regionMatches(true, 0, "http", 0, 4)) {
+                href = "https://" + href;
+            }
+            live(s, from, to, href, text.substring(from, to));
+        }
+    }
+
+    /** When a link was last touched, so the paragraph under it does not take the same touch. */
+    private long linkTouchedAt;
+
+    /** One live stretch of words: underlined in the live colour; a repository's stands out with a ground of its own. */
+    private void live(SpannableString s, int from, int to, final String href, final String words) {
+        final int ink = col(Tone.LIVE);
+        final boolean repo = Links.repo(href).length() > 0;
+        s.setSpan(new ClickableSpan() {
+            @Override
+            public void onClick(View widget) {
+                linkTouchedAt = android.os.SystemClock.uptimeMillis();
+                linkMenu(href, words);
+            }
+
+            @Override
+            public void updateDrawState(TextPaint paint) {
+                paint.setColor(ink);
+                paint.setUnderlineText(true);
+                if (repo) {
+                    paint.setFakeBoldText(true);
+                }
+            }
+        }, from, to, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        if (repo) {
+            s.setSpan(new android.text.style.BackgroundColorSpan(ink & 0x26FFFFFF), from, to, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+    }
+
+    /** Where a link may be opened: here, in the browser, in an application chosen for it; or copied, or shared. */
+    private void linkMenu(final String href, final String words) {
+        ArrayList<ArrayList<Bloom.Row>> groups = new ArrayList<ArrayList<Bloom.Row>>();
+        ArrayList<Bloom.Row> g = new ArrayList<Bloom.Row>();
+        g.add(new Bloom.Row(Glyph.STREAM, Words.s("read_here"), null, false, new Bloom.Act() {
+            public boolean act(Bloom.Row row, Bloom b) {
+                Item next = new Item();
+                next.source = Item.BLOG;
+                next.link = href;
+                next.id = href;
+                open(next);
+                return true;
+            }
+        }));
+        g.add(new Bloom.Row(Glyph.OPEN, Words.s("in_browser"), null, false, new Bloom.Act() {
+            public boolean act(Bloom.Row row, Bloom b) {
+                view(href);
+                return true;
+            }
+        }));
+        g.add(new Bloom.Row(Glyph.OPEN, Words.s("open_with"), null, false, new Bloom.Act() {
+            public boolean act(Bloom.Row row, Bloom b) {
+                try {
+                    startActivity(Intent.createChooser(new Intent(Intent.ACTION_VIEW, Uri.parse(href)), Words.s("open_with")));
+                } catch (Throwable none) {
+                    flash(Words.s("nothing_opens"));
+                }
+                return true;
+            }
+        }));
+        groups.add(g);
+        ArrayList<Bloom.Row> h = new ArrayList<Bloom.Row>();
+        h.add(new Bloom.Row(Glyph.COPY, Words.s("copy_link"), null, false, new Bloom.Act() {
+            public boolean act(Bloom.Row row, Bloom b) {
+                clip(words, href);
+                return true;
+            }
+        }));
+        h.add(new Bloom.Row(Glyph.SHARE, Words.s("share_link"), null, false, new Bloom.Act() {
+            public boolean act(Bloom.Row row, Bloom b) {
+                Intent send = new Intent(Intent.ACTION_SEND);
+                send.setType("text/plain");
+                send.putExtra(Intent.EXTRA_TEXT, href);
+                startActivity(Intent.createChooser(send, words));
+                return true;
+            }
+        }));
+        groups.add(h);
+        menu(groups);
+    }
+
+    /**
+     * The links of a piece gathered at its end, each once: repositories first,
+     * named owner and name, then the rest in the order they come, by their words
+     * and where they lead. A translated paragraph keeps few of its links live;
+     * here they all are.
+     */
+    private void linksAtEnd(LinearLayout c) {
+        ArrayList<String[]> repos = new ArrayList<String[]>();
+        ArrayList<String[]> rest = new ArrayList<String[]>();
+        java.util.HashSet<String> seen = new java.util.HashSet<String>();
+        seen.add(Feed.canonical(article.link));
+        for (Article.Block b : article.blocks) {
+            ArrayList<String[]> found = new ArrayList<String[]>();
+            for (Article.Link l : b.links) {
+                found.add(new String[] {l.href, anchor(b, l)});
+            }
+            java.util.regex.Matcher m = Links.WRITTEN.matcher(b.text);
+            while (m.find()) {
+                String href = b.text.substring(m.start(), Links.trimmed(b.text, m.start(), m.end()));
+                found.add(new String[] {href.regionMatches(true, 0, "http", 0, 4) ? href : "https://" + href, ""});
+            }
+            for (String[] f : found) {
+                if (!f[0].matches("(?i)https?://.+") || f[0].matches("(?i).+\\.(jpe?g|png|gif|webp|svg)([?#].*)?$")
+                    || !seen.add(Feed.canonical(f[0]))) {
+                    continue;
+                }
+                (Links.repo(f[0]).length() > 0 ? repos : rest).add(f);
+            }
+        }
+        if (repos.isEmpty() && rest.isEmpty()) {
+            return;
+        }
+        c.addView(words(Letter.LABEL_L, Words.s("links_title").replace("{n}", String.valueOf(repos.size() + rest.size())),
+            Tone.PRIMARY), wideAt(30));
+        ArrayList<String[]> all = new ArrayList<String[]>(repos);
+        all.addAll(rest);
+        for (final String[] f : all) {
+            final String repo = Links.repo(f[0]);
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.VERTICAL);
+            row.setPadding(Round.dp(16), Round.dp(10), Round.dp(16), Round.dp(10));
+            row.setBackground(Round.touch(Round.box(col(repo.length() > 0 ? Tone.SECONDARY_CONTAINER : Tone.SURFACE_CONTAINER),
+                Round.M), col(Tone.ON_SURFACE), Round.M));
+            String first = repo.length() > 0 ? repo : f[1].length() > 0 ? f[1] : Feed.host(f[0]);
+            TextView head = words(Letter.TITLE_S, first, repo.length() > 0 ? Tone.ON_SECONDARY_CONTAINER : Tone.ON_SURFACE);
+            head.setMaxLines(2);
+            head.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            row.addView(head, wide());
+            String second = repo.length() > 0
+                ? Words.s("link_repo").replace("{host}", Feed.host(f[0])) + (f[1].length() > 0 && !f[1].equals(repo) ? "  \u00B7  " + f[1] : "")
+                : f[0].replaceFirst("(?i)^https?://(www\\.)?", "");
+            TextView under = words(Letter.BODY_S, second, Tone.ON_SURFACE_VARIANT);
+            under.setMaxLines(2);
+            under.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+            row.addView(under, wideAt(2));
+            row.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    linkMenu(f[0], f[1].length() > 0 ? f[1] : f[0]);
+                }
+            });
+            c.addView(row, wideAt(8));
+        }
     }
 
     /** The scale's view of the piece: blocks, their headings, their first words, and where the eye is. */

@@ -236,6 +236,22 @@ public class Probe {
     check("a list in no folder", !tp.containsKey("https://six.example/feed"));
     check("every address still read", Opml.addresses(raw("folders.opml")).size() == 6);
 
+    System.out.println("links");
+    check("a repository", Links.repo("https://github.com/Shumtugle/machine").equals("Shumtugle/machine"));
+    check("a page inside one", Links.repo("https://github.com/a/b/blob/main/README.md#x").equals("a/b"));
+    check("its clone address", Links.repo("https://gitlab.com/o/n.git").equals("o/n"));
+    check("a host's own page is none", Links.repo("https://github.com/topics/rust").length() == 0 && Links.repo("https://github.com/sponsors/x").length() == 0);
+    check("an owner alone is none", Links.repo("https://github.com/someone").length() == 0);
+    check("a space", Links.repo("https://huggingface.co/spaces/o/demo").equals("o/demo"));
+    check("another site is none", Links.repo("https://example.com/a/b").length() == 0);
+    String says = "See https://github.com/o/r. Or (https://en.example.org/wiki/A_(b)), and github.com/x/y, not user@github.com/a/b.";
+    java.util.regex.Matcher wm = Links.WRITTEN.matcher(says);
+    java.util.ArrayList<String> got = new java.util.ArrayList<String>();
+    while (wm.find()) got.add(says.substring(wm.start(), Links.trimmed(says, wm.start(), wm.end())));
+    System.out.println("    " + got);
+    check("addresses written out, the sentence's stops left off", got.size() == 3 && got.get(0).equals("https://github.com/o/r")
+        && got.get(1).equals("https://en.example.org/wiki/A_(b)") && got.get(2).equals("github.com/x/y"));
+
     System.out.println("Latin letters");
     check("spelled", Translit.latin(e("spell")).equals("Shchyotka i ya"));
     System.out.println(fails==0 ? "ALL OK" : fails+" FAILED");

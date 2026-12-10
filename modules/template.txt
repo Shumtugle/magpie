@@ -363,6 +363,15 @@ cat_web_comics
 # World
 cat_world	
 
+# open with…
+open_with	
+
+# links in the piece · {n}
+links_title	
+
+# repository · {host}
+link_repo	
+
 # other blogs
 topic_other	
 

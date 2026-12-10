@@ -432,6 +432,15 @@ cat_web_comics	Веб-комиксы
 # World
 cat_world	Мир
 
+# open with…
+open_with	Открыть в…
+
+# links in the piece · {n}
+links_title	Ссылки из статьи · {n}
+
+# repository · {host}
+link_repo	репозиторий · {host}
+
 # other blogs
 topic_other	Другие блоги
 
