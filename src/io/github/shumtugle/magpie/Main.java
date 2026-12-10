@@ -61,6 +61,8 @@ public final class Main extends Activity {
     private static final String JOURNAL = "journal";
     private static final String WEB = "web";
     private static final String TURN = "turn";
+    private static final String CATALOG = "catalog";
+    private static final String RUBRIC = "rubric";
 
     private static final int SAVE_AS = 7;
     private static final int OPEN_LIST = 8;
@@ -460,6 +462,10 @@ public final class Main extends Activity {
             made = webScreen();
         } else if (TURN.equals(screen)) {
             made = turnScreen();
+        } else if (CATALOG.equals(screen)) {
+            made = catalogScreen();
+        } else if (RUBRIC.equals(screen)) {
+            made = rubricScreen();
         } else {
             made = journalScreen();
         }
@@ -2055,6 +2061,11 @@ public final class Main extends Activity {
                 askFor("blog", "", Words.s("blog_hint"), Glyph.STREAM);
             }
         }), wideAt(10));
+        c.addView(capsule(Words.s("catalog_open"), false, new View.OnClickListener() {
+            public void onClick(View v) {
+                go(CATALOG);
+            }
+        }), wideAt(8));
         c.addView(capsule(Words.s("import_lists"), false, new View.OnClickListener() {
             public void onClick(View v) {
                 openList();
@@ -2645,6 +2656,235 @@ public final class Main extends Activity {
         a.setOnClickListener(go);
         r.addView(a);
         return r;
+    }
+
+    // ------------------------------------------------------------------ the catalogue
+
+    /** The rubric open in the catalogue, and the words the catalogue is narrowed by. */
+    private String rubricKey = "";
+    private String catalogFilter = "";
+
+    /** How many of a rubric's lists are among one's own blogs. */
+    private static int taken(Catalog.Rubric r, ArrayList<String> blogs) {
+        int k = 0;
+        for (String f : r.feeds) {
+            if (blogs.contains(f)) {
+                k++;
+            }
+        }
+        return k;
+    }
+
+    /** A language's name, from a code that may carry its script or country. */
+    private String languageOf(Catalog.Rubric r) {
+        return language(r.language());
+    }
+
+    private View catalogScreen() {
+        ScrollView[] holder = new ScrollView[1];
+        LinearLayout c = column(holder);
+        final List<Catalog.Rubric> all = Catalog.all(this);
+        int lists = 0;
+        for (Catalog.Rubric r : all) {
+            lists += r.feeds.size();
+        }
+        head(c, Words.s("catalog"), Words.s("catalog_what").replace("{r}", String.valueOf(all.size()))
+            .replace("{n}", String.valueOf(lists)));
+        final EditText field = new EditText(this);
+        Letter.set(field, Letter.BODY_L);
+        field.setTextColor(Tone.of(Tone.ON_SURFACE));
+        field.setHintTextColor(Tone.of(Tone.ON_SURFACE_VARIANT));
+        field.setHint(Words.s("catalog_filter"));
+        field.setText(catalogFilter);
+        field.setSingleLine(true);
+        field.setPadding(Round.dp(16), Round.dp(12), Round.dp(16), Round.dp(12));
+        field.setBackground(Round.box(Tone.of(Tone.SURFACE_CONTAINER), Round.FULL));
+        c.addView(field, wideAt(14));
+        final LinearLayout rows = new LinearLayout(this);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        c.addView(rows, wide());
+        fillCatalog(rows, all);
+        field.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int n) {
+            }
+
+            public void onTextChanged(CharSequence s, int a, int b, int n) {
+            }
+
+            public void afterTextChanged(android.text.Editable s) {
+                catalogFilter = s.toString();
+                fillCatalog(rows, all);
+            }
+        });
+        return holder[0];
+    }
+
+    /**
+     * The rubrics as rows: those one already reads from first, then the core
+     * topics, then every other by its name; narrowed by the words typed, found
+     * in any of a rubric's names or its language.
+     */
+    private void fillCatalog(LinearLayout rows, List<Catalog.Rubric> all) {
+        rows.removeAllViews();
+        final String into = Keep.into(this);
+        ArrayList<String> blogs = Gather.addresses(Keep.lists(this, Item.BLOG), new String[0]);
+        String want = catalogFilter.trim().toLowerCase(java.util.Locale.ROOT);
+        ArrayList<Catalog.Rubric> mine = new ArrayList<Catalog.Rubric>();
+        ArrayList<Catalog.Rubric> core = new ArrayList<Catalog.Rubric>();
+        ArrayList<Catalog.Rubric> rest = new ArrayList<Catalog.Rubric>();
+        for (Catalog.Rubric r : all) {
+            if (want.length() > 0) {
+                String hay = (r.name(into) + " " + r.names.values() + " " + languageOf(r)).toLowerCase(java.util.Locale.ROOT);
+                if (!hay.contains(want)) {
+                    continue;
+                }
+            }
+            if (taken(r, blogs) > 0) {
+                mine.add(r);
+            } else if (r.word.length() > 0) {
+                core.add(r);
+            } else {
+                rest.add(r);
+            }
+        }
+        final java.text.Collator order = java.text.Collator.getInstance(new java.util.Locale(into));
+        java.util.Comparator<Catalog.Rubric> byName = new java.util.Comparator<Catalog.Rubric>() {
+            public int compare(Catalog.Rubric a, Catalog.Rubric b) {
+                return order.compare(a.name(into), b.name(into));
+            }
+        };
+        java.util.Collections.sort(rest, byName);
+        java.util.Collections.sort(core, byName);
+        int shown = 0;
+        String[] heads = {"catalog_mine", "catalog_core", "catalog_rest"};
+        @SuppressWarnings("unchecked")
+        ArrayList<Catalog.Rubric>[] groups = new ArrayList[] {mine, core, rest};
+        for (int g = 0; g < groups.length; g++) {
+            if (groups[g].isEmpty()) {
+                continue;
+            }
+            rows.addView(words(Letter.LABEL_L, Words.s(heads[g]), Tone.PRIMARY), wideAt(22));
+            for (final Catalog.Rubric r : groups[g]) {
+                rows.addView(rubricRow(r, into, blogs), wideAt(8));
+                shown++;
+            }
+        }
+        if (shown == 0) {
+            rows.addView(words(Letter.BODY_M, Words.s("catalog_none"), Tone.ON_SURFACE_VARIANT), wideAt(18));
+        }
+    }
+
+    private View rubricRow(final Catalog.Rubric r, String into, ArrayList<String> blogs) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setPadding(Round.dp(18), Round.dp(12), Round.dp(18), Round.dp(12));
+        row.setBackground(Round.touch(Round.box(Tone.of(Tone.SURFACE_CONTAINER), Round.L), Tone.of(Tone.ON_SURFACE), Round.L));
+        row.addView(words(Letter.TITLE_S, r.name(into), Tone.ON_SURFACE), wide());
+        String line = Words.s("catalog_line").replace("{lang}", languageOf(r)).replace("{n}", String.valueOf(r.feeds.size()));
+        int k = taken(r, blogs);
+        if (k > 0) {
+            line += "  \u00B7  " + Words.s("catalog_on").replace("{k}", String.valueOf(k));
+        }
+        row.addView(words(Letter.BODY_S, line, k > 0 ? Tone.LIVE : Tone.ON_SURFACE_VARIANT), wideAt(2));
+        row.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                keyboard(false);
+                rubricKey = r.key;
+                go(RUBRIC);
+            }
+        });
+        return row;
+    }
+
+    /** A list of the catalogue taken as one's own blog, under its rubric; or let go. */
+    private void takeList(String feed, String topic, boolean on) {
+        ArrayList<String> have = Gather.addresses(Keep.lists(this, Item.BLOG), new String[0]);
+        if (on && !have.contains(feed)) {
+            have.add(feed);
+            if (!Keep.topics(this).containsKey(feed)) {
+                Keep.saveTopic(this, feed, topic);
+            }
+            Keep.setOn(this, Item.BLOG, true);
+        } else if (!on) {
+            have.remove(feed);
+            Keep.saveTopic(this, feed, "");
+        }
+        Keep.saveLists(this, Item.BLOG, join(have, "\n"));
+    }
+
+    private View rubricScreen() {
+        ScrollView[] holder = new ScrollView[1];
+        LinearLayout c = column(holder);
+        final Catalog.Rubric r = Catalog.find(this, rubricKey);
+        if (r == null) {
+            head(c, Words.s("catalog"), null);
+            return holder[0];
+        }
+        final String topic = r.name(Keep.into(this));
+        head(c, topic, Words.s("catalog_line").replace("{lang}", languageOf(r)).replace("{n}", String.valueOf(r.feeds.size())));
+        /* Whether these lists will be read in one's own language, and how. */
+        String lang = r.language();
+        if (!lang.equals(Keep.into(this))) {
+            String how;
+            boolean phone = "phone".equals(Keep.mt(this)) && Local.ready(this);
+            if (!phone) {
+                how = Words.s("rubric_net");
+            } else if (Local.canTurn(this, lang)) {
+                how = "en".equals(lang) ? Words.s("rubric_phone") : Words.s("rubric_phone_through");
+            } else if (Local.pieces(this).containsKey(lang + "-en")) {
+                how = Words.s("rubric_phone_get").replace("{lang}", language(lang));
+            } else {
+                how = Words.s("rubric_phone_none").replace("{lang}", language(lang));
+            }
+            c.addView(words(Letter.BODY_M, how, Tone.ON_SURFACE_VARIANT), wideAt(10));
+        }
+        final ArrayList<String> blogs = Gather.addresses(Keep.lists(this, Item.BLOG), new String[0]);
+        final int k = taken(r, blogs);
+        Flow acts = new Flow(this, Round.dp(8));
+        if (k < r.feeds.size()) {
+            acts.addView(capsule(Words.s("rubric_all_on").replace("{n}", String.valueOf(r.feeds.size() - k)), true,
+                new View.OnClickListener() {
+                    public void onClick(View v) {
+                        for (String f : r.feeds) {
+                            takeList(f, topic, true);
+                        }
+                        show(RUBRIC);
+                    }
+                }));
+        }
+        if (k > 0) {
+            acts.addView(capsule(Words.s("rubric_all_off").replace("{n}", String.valueOf(k)), false,
+                new View.OnClickListener() {
+                    public void onClick(View v) {
+                        for (String f : r.feeds) {
+                            takeList(f, topic, false);
+                        }
+                        show(RUBRIC);
+                    }
+                }));
+        }
+        c.addView(acts, wideAt(14));
+        c.addView(words(Letter.BODY_S, Words.s("rubric_how"), Tone.OUTLINE), wideAt(8));
+        /* A list read before is named as it names itself; one never read, by its address. */
+        java.util.HashMap<String, String> named = new java.util.HashMap<String, String>();
+        for (Item i : stream) {
+            if (i.list.length() > 0 && i.from.length() > 0) {
+                named.put(i.list, i.from);
+            }
+        }
+        for (final String f : r.feeds) {
+            final boolean on = blogs.contains(f);
+            String bare = f.replaceFirst("(?i)^https?://(www\\.)?", "");
+            String what = named.containsKey(f) ? named.get(f) + "\n" + bare : bare;
+            c.addView(row((on ? "\u2713  " : "") + what, on ? Words.s("remove") : Words.s("rubric_add"),
+                new View.OnClickListener() {
+                    public void onClick(View v) {
+                        takeList(f, topic, !on);
+                        show(RUBRIC);
+                    }
+                }), wideAt(8));
+        }
+        return holder[0];
     }
 
     private View journalScreen() {

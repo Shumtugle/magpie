@@ -303,6 +303,135 @@ mt_fallback	Если переводчик в сети молчит, телефо
 # take the model off the phone
 mt_remove	Удалить модель с телефона
 
+# catalogue of lists
+catalog	Каталог лент
+
+# catalogue of lists
+catalog_open	Каталог лент
+
+# {r} rubrics, {n} lists: topics, countries, cities, gathered by a community of readers
+catalog_what	{r} рубрик, {n} лент: темы, страны, города — собраны сообществом читателей
+
+# find a rubric: a topic, a country, a language
+catalog_filter	Найти рубрику: тема, страна, язык
+
+# already read
+catalog_mine	Уже читаю
+
+# main topics
+catalog_core	Главные темы
+
+# topics, countries and cities
+catalog_rest	Темы, страны и города
+
+# no rubric by these words
+catalog_none	По этим словам рубрик нет
+
+# {lang} · {n} lists
+catalog_line	{lang} · лент: {n}
+
+# {k} read
+catalog_on	читаю {k}
+
+# take all {n}
+rubric_all_on	Взять все ({n})
+
+# let all {n} go
+rubric_all_off	Убрать все ({n})
+
+# take
+rubric_add	Взять
+
+# A list taken goes to the blogs, under this rubric as its topic; it is read from the next refresh.
+rubric_how	Взятая лента уходит в блоги, с этой рубрикой как темой; читается со следующего обновления.
+
+# Translated through the network, from any language.
+rubric_net	Переводится через сеть, с любого языка.
+
+# Translated on the phone.
+rubric_phone	Переводится на телефоне.
+
+# Translated on the phone, through English.
+rubric_phone_through	Переводится на телефоне, через английский.
+
+# On the phone it needs {lang}: fetch it in the settings, under other languages.
+rubric_phone_get	Для перевода на телефоне нужен язык «{lang}»: скачать в Настройках, «Другие языки».
+
+# There is no model for {lang} to run on the phone; the translation through the network takes it.
+rubric_phone_none	Для языка «{lang}» модели для телефона нет — его переведёт режим «Через сеть».
+
+# AI
+cat_ai	ИИ
+
+# Asia
+cat_asia	Азия
+
+# Cars
+cat_autos	Автомобили
+
+# San Francisco Bay
+cat_bay	Залив Сан-Франциско
+
+# Books
+cat_books	Книги
+
+# Business
+cat_business	Бизнес
+
+# Celebrities and films
+cat_celebs_and_movies	Звёзды и кино
+
+# Culture
+cat_culture	Культура
+
+# Design
+cat_design	Дизайн
+
+# Food
+cat_food	Еда
+
+# Free of accounts
+cat_freedom_from_accounts	Без учётных записей
+
+# Games
+cat_gaming	Игры
+
+# Guns
+cat_guns	Оружие
+
+# Linux
+cat_linux	Linux
+
+# Middle East
+cat_middle_east	Ближний Восток
+
+# Music
+cat_music	Музыка
+
+# Podcasts
+cat_podcasts	Подкасты
+
+# Science
+cat_science	Наука
+
+# Sports
+cat_sports	Спорт
+
+# Technology
+cat_technology	Технологии
+
+# Travel
+cat_travel	Путешествия
+
+# USA
+cat_usa	США
+
+# Web comics
+cat_web_comics	Веб-комиксы
+
+# World
+cat_world	Мир
+
 # other blogs
 topic_other	Другие блоги
 

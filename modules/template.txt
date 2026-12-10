@@ -234,6 +234,135 @@ mt_fallback
 # take the model off the phone
 mt_remove	
 
+# catalogue of lists
+catalog	
+
+# catalogue of lists
+catalog_open	
+
+# {r} rubrics, {n} lists: topics, countries, cities, gathered by a community of readers
+catalog_what	
+
+# find a rubric: a topic, a country, a language
+catalog_filter	
+
+# already read
+catalog_mine	
+
+# main topics
+catalog_core	
+
+# topics, countries and cities
+catalog_rest	
+
+# no rubric by these words
+catalog_none	
+
+# {lang} · {n} lists
+catalog_line	
+
+# {k} read
+catalog_on	
+
+# take all {n}
+rubric_all_on	
+
+# let all {n} go
+rubric_all_off	
+
+# take
+rubric_add	
+
+# A list taken goes to the blogs, under this rubric as its topic; it is read from the next refresh.
+rubric_how	
+
+# Translated through the network, from any language.
+rubric_net	
+
+# Translated on the phone.
+rubric_phone	
+
+# Translated on the phone, through English.
+rubric_phone_through	
+
+# On the phone it needs {lang}: fetch it in the settings, under other languages.
+rubric_phone_get	
+
+# There is no model for {lang} to run on the phone; the translation through the network takes it.
+rubric_phone_none	
+
+# AI
+cat_ai	
+
+# Asia
+cat_asia	
+
+# Cars
+cat_autos	
+
+# San Francisco Bay
+cat_bay	
+
+# Books
+cat_books	
+
+# Business
+cat_business	
+
+# Celebrities and films
+cat_celebs_and_movies	
+
+# Culture
+cat_culture	
+
+# Design
+cat_design	
+
+# Food
+cat_food	
+
+# Free of accounts
+cat_freedom_from_accounts	
+
+# Games
+cat_gaming	
+
+# Guns
+cat_guns	
+
+# Linux
+cat_linux	
+
+# Middle East
+cat_middle_east	
+
+# Music
+cat_music	
+
+# Podcasts
+cat_podcasts	
+
+# Science
+cat_science	
+
+# Sports
+cat_sports	
+
+# Technology
+cat_technology	
+
+# Travel
+cat_travel	
+
+# USA
+cat_usa	
+
+# Web comics
+cat_web_comics	
+
+# World
+cat_world	
+
 # other blogs
 topic_other	
 
