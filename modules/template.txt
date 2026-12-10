@@ -234,6 +234,36 @@ mt_fallback
 # take the model off the phone
 mt_remove	
 
+# other blogs
+topic_other	
+
+# put this blog under a topic
+topic_set	
+
+# topic: {t}
+topic_is	
+
+# a new topic
+topic_new	
+
+# the name of the topic
+topic_hint	
+
+# under no topic
+topic_none	
+
+# pictures
+pictures	
+
+# pictures on cards
+pictures_on	
+
+# ask the page when the list has none
+pictures_page	
+
+# A picture comes from the list itself; when the list names none, the head of the article is read for it, once for each article.
+pictures_how	
+
 # other languages
 mt_langs	
 

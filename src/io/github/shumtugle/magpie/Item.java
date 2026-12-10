@@ -27,6 +27,10 @@ final class Item {
     String author = "";
     /** For a blog, the list's own name. */
     String from = "";
+    /** The list it was read from, for the topic that list is kept under. */
+    String list = "";
+    /** A picture of it, as its list or its page names one; empty when none is known. */
+    String picture = "";
     long when = -1L;
     int points = -1;
     int comments = -1;
@@ -64,6 +68,12 @@ final class Item {
             o.put("summary", summary);
             o.put("author", author);
             o.put("from", from);
+            if (list.length() > 0) {
+                o.put("list", list);
+            }
+            if (picture.length() > 0) {
+                o.put("picture", picture);
+            }
             o.put("when", when);
             o.put("points", points);
             o.put("comments", comments);
@@ -86,6 +96,8 @@ final class Item {
         i.summary = o.optString("summary", "");
         i.author = o.optString("author", "");
         i.from = o.optString("from", "");
+        i.list = o.optString("list", "");
+        i.picture = o.optString("picture", "");
         i.when = o.optLong("when", -1L);
         i.points = o.optInt("points", -1);
         i.comments = o.optInt("comments", -1);

@@ -303,6 +303,36 @@ mt_fallback	Если переводчик в сети молчит, телефо
 # take the model off the phone
 mt_remove	Удалить модель с телефона
 
+# other blogs
+topic_other	Другие блоги
+
+# put this blog under a topic
+topic_set	Отнести блог к теме
+
+# topic: {t}
+topic_is	Тема: {t}
+
+# a new topic
+topic_new	Новая тема
+
+# the name of the topic
+topic_hint	Название темы
+
+# under no topic
+topic_none	Без темы
+
+# pictures
+pictures	Картинки
+
+# pictures on cards
+pictures_on	Картинки в карточках
+
+# ask the page when the list has none
+pictures_page	Искать на странице статьи
+
+# A picture comes from the list itself; when the list names none, the head of the article is read for it, once for each article.
+pictures_how	Картинку даёт сама лента; если в ленте её нет, Magpie читает начало страницы статьи — по разу на статью.
+
 # other languages
 mt_langs	Другие языки
 

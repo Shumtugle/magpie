@@ -38,12 +38,22 @@ final class Net {
         return call("GET", address, null, null);
     }
 
+    /** No more than the first bytes of an answer: the head of a page, where it names its picture. */
+    static Got head(String address, int most) throws IOException {
+        return call("GET", address, null, null, most);
+    }
+
     /**
      * A request with a method, headers of its own and a body, for the one
      * service that is written to rather than only read. The answer comes back
      * whatever its code; the caller decides what a refusal means.
      */
     static Got call(String method, String address, Map<String, String> headers, byte[] body) throws IOException {
+        return call(method, address, headers, body, MOST_BYTES);
+    }
+
+    private static Got call(String method, String address, Map<String, String> headers, byte[] body, int most)
+        throws IOException {
         if (address == null || address.length() == 0) {
             throw new IOException("no address");
         }
@@ -85,7 +95,7 @@ final class Net {
                 g.type = line.getContentType() == null ? "" : line.getContentType();
                 g.address = at;
                 InputStream in = code >= 400 ? line.getErrorStream() : line.getInputStream();
-                g.bytes = in == null ? new byte[0] : drain(in);
+                g.bytes = in == null ? new byte[0] : drain(in, most);
                 if (code < 200 || code >= 300) {
                     if (body == null) {
                         throw new IOException("answered " + code);
@@ -148,13 +158,13 @@ final class Net {
         throw new IOException("moved too many times");
     }
 
-    private static byte[] drain(InputStream in) throws IOException {
+    private static byte[] drain(InputStream in, int most) throws IOException {
         ByteArrayOutputStream all = new ByteArrayOutputStream();
         byte[] chunk = new byte[16384];
         int got;
         while ((got = in.read(chunk)) > 0) {
             all.write(chunk, 0, got);
-            if (all.size() > MOST_BYTES) {
+            if (all.size() > most) {
                 break;
             }
         }

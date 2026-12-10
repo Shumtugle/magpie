@@ -206,6 +206,36 @@ public class Probe {
     check("in the page's order", dated.get(0).when > dated.get(1).when);
     check("seen again, the same moment", Gather.datedOnce(Sources.fromList(fp, Item.BLOG)).get(0).when == first);
 
+    System.out.println("pictures");
+    Feed pf = Feed.parse(raw("pictures.xml"), "https://pics.example/feed");
+    check("a thumbnail", pf.entries.get(0).picture.equals("https://pics.example/1.jpg"));
+    check("a picture deep in a group", pf.entries.get(1).picture.equals("https://pics.example/2.webp"));
+    check("an enclosure that is a picture", pf.entries.get(2).picture.equals("https://pics.example/3.png"));
+    check("a counter passed, a short address read whole: " + pf.entries.get(3).picture, pf.entries.get(3).picture.equals("https://pics.example/media/4.jpg"));
+    check("a smiley passed, a picture waiting to load found: " + pf.entries.get(4).picture, pf.entries.get(4).picture.equals("https://pics.example/5.jpg"));
+    check("a sound is no picture", pf.entries.get(5).picture.length() == 0);
+    check("the picture reaches the card", Sources.fromList(pf, Item.BLOG).get(0).picture.equals("https://pics.example/1.jpg"));
+    Item round = Item.of(Sources.fromList(pf, Item.BLOG).get(2).json());
+    check("the picture is kept with the stream", round.picture.equals("https://pics.example/3.png"));
+    String head = "<html><head><meta name=\"twitter:image\" content=\"/t.jpg\"><meta property=\"og:image\" content=\"https://cdn.example/og.jpg?w=1200&amp;h=630\"></head><body><img src=\"/late.jpg\"></body></html>";
+    check("the page's own picture", Feed.pagePicture(head, "https://site.example/a/1").equals("https://cdn.example/og.jpg?w=1200&h=630"));
+    check("the second way of naming it", Feed.pagePicture("<head><meta name='twitter:image' content='/t.jpg'></head>", "https://site.example/a/1").equals("https://site.example/t.jpg"));
+    check("a page that names none", Feed.pagePicture("<head><title>x</title></head><img src='/a.jpg'>", "https://site.example/").length() == 0);
+    Feed fpp = Feed.fromPage("<a href='/news/101-a-b-c'><img src='/p/101.jpg'></a><a href='/news/101-a-b-c'>The first piece with a long enough title</a>"
+        + "<a href='/news/102-a-b-c'>The second piece with a long enough title</a><a href='/news/103-a-b-c'>The third piece with a long enough title</a>"
+        + "<a href='/news/104-a-b-c'>The fourth piece with a long enough title</a>", "https://front.example/");
+    check("a front page's picture joins its title: " + fpp.entries.size(), fpp.entries.size() == 4 && fpp.entries.get(0).picture.equals("https://front.example/p/101.jpg"));
+
+    System.out.println("topics");
+    java.util.Map<String, String> tp = Opml.topics(raw("folders.opml"));
+    System.out.println("    " + tp);
+    check("a folder is a topic", "Tech".equals(tp.get("https://one.example/feed")) && "Tech".equals(tp.get("https://two.example/rss")));
+    check("a folder of everything is none", !tp.containsKey("https://three.example/feed"));
+    check("a folder's name read back", "Science & nature".equals(tp.get("https://four.example/atom")));
+    check("the nearest folder", "Deep".equals(tp.get("https://five.example/feed")));
+    check("a list in no folder", !tp.containsKey("https://six.example/feed"));
+    check("every address still read", Opml.addresses(raw("folders.opml")).size() == 6);
+
     System.out.println("Latin letters");
     check("spelled", Translit.latin(e("spell")).equals("Shchyotka i ya"));
     System.out.println(fails==0 ? "ALL OK" : fails+" FAILED");

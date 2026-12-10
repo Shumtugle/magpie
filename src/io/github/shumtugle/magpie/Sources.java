@@ -43,6 +43,7 @@ final class Sources {
             i.summary = e.summary;
             i.author = e.author;
             i.when = e.when;
+            i.picture = e.picture;
             i.from = f.shown();
             i.id = numberIn(i.link);
             if (i.id.length() == 0) {
@@ -272,6 +273,12 @@ final class Sources {
                 }
                 if (there.when < 0) {
                     there.when = i.when;
+                }
+                if (there.picture.length() == 0) {
+                    there.picture = i.picture;
+                }
+                if (there.list.length() == 0) {
+                    there.list = i.list;
                 }
             }
         }

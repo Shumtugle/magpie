@@ -1,13 +1,15 @@
 package io.github.shumtugle.magpie;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
  * A list of lists, as another reader hands it over: outlines, each with the
  * address of a list in its xmlUrl. Folders are outlines too and carry none;
- * they are walked through, not kept. Only addresses come out, each once.
+ * their names are the topics the lists inside them are kept under.
  */
 final class Opml {
 
@@ -46,6 +48,49 @@ final class Opml {
             }
             if (!out.contains(a)) {
                 out.add(a);
+            }
+        }
+        return out;
+    }
+
+    private static final Pattern TAG = Pattern.compile("(?is)<(/?)outline\\b([^>]*?)(/?)>");
+    private static final Pattern TITLE = Pattern.compile("(?is)\\b(?:title|text)\\s*=\\s*(\"([^\"]*)\"|'([^']*)')");
+    /** Folder names that sort nothing: every list is in them. */
+    private static final Pattern NO_TOPIC = Pattern.compile("(?i)^(all|everything|uncategori[sz]ed|feeds|subscriptions|\\u0432\\u0441\\u0435|kaikki)$");
+
+    /** Each list's address with the name of the folder it lies in, the nearest folder; lists in no folder are left out. */
+    static Map<String, String> topics(String text) {
+        Map<String, String> out = new LinkedHashMap<String, String>();
+        if (text == null) {
+            return out;
+        }
+        ArrayList<String> folders = new ArrayList<String>();
+        Matcher m = TAG.matcher(text);
+        while (m.find()) {
+            if (m.group(1).length() > 0) {
+                if (!folders.isEmpty()) {
+                    folders.remove(folders.size() - 1);
+                }
+                continue;
+            }
+            String inside = m.group(2);
+            boolean closed = m.group(3).length() > 0 || inside.endsWith("/");
+            Matcher u = XML_URL.matcher(inside);
+            if (u.find()) {
+                String a = unescape(u.group(2) != null ? u.group(2) : u.group(3)).trim();
+                String topic = folders.isEmpty() ? "" : folders.get(folders.size() - 1);
+                if (a.matches("(?i)https?://\\S+") && topic.length() > 0 && !out.containsKey(a)) {
+                    out.put(a, topic);
+                }
+                if (!closed) {
+                    folders.add(folders.isEmpty() ? "" : folders.get(folders.size() - 1));
+                }
+                continue;
+            }
+            if (!closed) {
+                Matcher t = TITLE.matcher(inside);
+                String name = t.find() ? unescape(t.group(2) != null ? t.group(2) : t.group(3)).trim() : "";
+                folders.add(NO_TOPIC.matcher(name).matches() ? "" : name);
             }
         }
         return out;

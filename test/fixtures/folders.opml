@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opml version="1.0"><head><title>Lists</title></head><body>
+<outline text="Tech" title="Tech">
+  <outline type="rss" text="One" title="One" xmlUrl="https://one.example/feed" htmlUrl="https://one.example/"/>
+  <outline type="rss" text="Two" title="Two" xmlUrl="https://two.example/rss"/>
+</outline>
+<outline text="All" title="All">
+  <outline type="rss" text="Three" xmlUrl="https://three.example/feed"/>
+</outline>
+<outline title="Science &amp; nature"><outline xmlUrl="https://four.example/atom" text="Four"></outline>
+  <outline text="Deep"><outline xmlUrl="https://five.example/feed"/></outline>
+</outline>
+<outline type="rss" text="Loose" xmlUrl="https://six.example/feed"/>
+</body></opml>

@@ -160,6 +160,9 @@ final class Gather {
                         final String[] one = next;
                         try {
                             ArrayList<Item> got = readOne(one[0], one[1]);
+                            for (Item i : got) {
+                                i.list = one[1];
+                            }
                             lists.add(got);
                             Trace.note("gather: " + one[0] + " " + Feed.host(one[1]) + ", " + got.size());
                         } catch (Throwable t) {

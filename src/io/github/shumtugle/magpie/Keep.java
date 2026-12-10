@@ -50,6 +50,51 @@ public final class Keep {
         store(context).edit().putString("lists." + source, lines).apply();
     }
 
+    /** The topic each list is kept under, by its address; a list with none is not in the map. */
+    public static java.util.LinkedHashMap<String, String> topics(Context context) {
+        java.util.LinkedHashMap<String, String> out = new java.util.LinkedHashMap<String, String>();
+        for (String line : store(context).getString("topics", "").split("\n")) {
+            int tab = line.indexOf('\t');
+            if (tab > 0 && tab < line.length() - 1) {
+                out.put(line.substring(tab + 1), line.substring(0, tab));
+            }
+        }
+        return out;
+    }
+
+    /** A list put under a topic; an empty topic takes it out of every one. */
+    public static void saveTopic(Context context, String list, String topic) {
+        java.util.LinkedHashMap<String, String> all = topics(context);
+        if (topic == null || topic.trim().length() == 0) {
+            all.remove(list);
+        } else {
+            all.put(list, topic.trim().replace('\t', ' ').replace('\n', ' '));
+        }
+        StringBuilder b = new StringBuilder();
+        for (java.util.Map.Entry<String, String> e : all.entrySet()) {
+            b.append(e.getValue()).append('\t').append(e.getKey()).append('\n');
+        }
+        store(context).edit().putString("topics", b.toString()).apply();
+    }
+
+    /** Whether cards carry pictures at all. */
+    public static boolean pictures(Context context) {
+        return store(context).getBoolean("pictures", true);
+    }
+
+    public static void savePictures(Context context, boolean on) {
+        store(context).edit().putBoolean("pictures", on).apply();
+    }
+
+    /** Whether a card whose list names no picture asks the piece's own page for one. */
+    public static boolean pagePictures(Context context) {
+        return store(context).getBoolean("pictures.page", true);
+    }
+
+    public static void savePagePictures(Context context, boolean on) {
+        store(context).edit().putBoolean("pictures.page", on).apply();
+    }
+
     /** Whether a piece's doings wait in a ring rather than stand as capsules over the text. */
     /** Where the translation is made: "net" through the network, "phone" on the phone itself. */
     public static String mt(Context context) {

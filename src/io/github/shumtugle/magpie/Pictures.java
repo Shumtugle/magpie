@@ -65,6 +65,11 @@ final class Pictures {
 
     /** A picture into its place, at most as wide as given; the place may have been given another picture by then. */
     static void into(final ImageView view, final String src, final int width) {
+        into(view, src, width, 0);
+    }
+
+    /** The same; a picture narrower than least is not set in, and its place is let go. */
+    static void into(final ImageView view, final String src, final int width, final int least) {
         final Context c = view.getContext().getApplicationContext();
         view.setTag(src);
         if (seen == null) {
@@ -87,7 +92,11 @@ final class Pictures {
         WORK.execute(new Runnable() {
             public void run() {
                 File f = fetch(c, src);
-                final Bitmap b = f == null ? null : decode(f, width);
+                Bitmap d = f == null ? null : decode(f, width);
+                if (d != null && d.getWidth() * sampled(f, width) < least) {
+                    d = null;
+                }
+                final Bitmap b = d;
                 if (b != null) {
                     cache.put(src + "@" + width, b);
                 }
@@ -104,6 +113,18 @@ final class Pictures {
                 });
             }
         });
+    }
+
+    /** How much a picture is shrunk when decoded for a width: its own width over the width decoded. */
+    private static int sampled(File f, int width) {
+        BitmapFactory.Options look = new BitmapFactory.Options();
+        look.inJustDecodeBounds = true;
+        BitmapFactory.decodeFile(f.getPath(), look);
+        int sample = 1;
+        while (look.outWidth / (sample * 2) >= width) {
+            sample *= 2;
+        }
+        return sample;
     }
 
     /** Decoded at the smallest power of two that is still at least as wide as needed. */

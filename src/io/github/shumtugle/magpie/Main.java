@@ -148,6 +148,12 @@ public final class Main extends Activity {
     }
 
     @Override
+    protected void onPause() {
+        super.onPause();
+        Faces.keep(this);
+    }
+
+    @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         handle(intent);
@@ -637,21 +643,34 @@ public final class Main extends Activity {
                 }
             }));
         Flow chips = new Flow(this, Round.dp(8));
-        String[] sources = {"", Item.SITE, Item.BOARD, Item.SMALL, Item.BLOG};
-        for (final String s : sources) {
-            if (s.length() > 0 && !Keep.on(this, s)) {
+        final java.util.LinkedHashMap<String, String> topics = Keep.topics(this);
+        /* The sources first, then each topic the blogs are kept under; blogs under none keep the source's own name. */
+        ArrayList<String> kinds = new ArrayList<String>();
+        kinds.add("");
+        for (String s : new String[] {Item.SITE, Item.BOARD, Item.SMALL}) {
+            kinds.add(s);
+        }
+        for (String t : new java.util.LinkedHashSet<String>(topics.values())) {
+            kinds.add(TOPIC + t);
+        }
+        kinds.add(Item.BLOG);
+        for (final String s : kinds) {
+            if (s.length() > 0 && !s.startsWith(TOPIC) && !Keep.on(this, s)) {
                 continue;
             }
             int n = 0;
             for (Item i : stream) {
-                if (s.length() == 0 || s.equals(i.source)) {
+                if (within(i, s, topics)) {
                     n++;
                 }
             }
             if (s.length() > 0 && n == 0) {
                 continue;
             }
-            TextView chip = capsule((s.length() == 0 ? Words.s("all") : Item.name(s)) + "  " + n,
+            String name = s.length() == 0 ? Words.s("all")
+                : s.startsWith(TOPIC) ? s.substring(TOPIC.length())
+                : Item.BLOG.equals(s) && topics.size() > 0 ? Words.s("topic_other") : Item.name(s);
+            TextView chip = capsule(name + "  " + n,
                 s.equals(only), new View.OnClickListener() {
                     public void onClick(View v) {
                         only = s;
@@ -664,7 +683,7 @@ public final class Main extends Activity {
         c.addView(chips, wideAt(18));
         final ArrayList<Item> pool = new ArrayList<Item>();
         for (Item i : stream) {
-            if (only.length() == 0 || only.equals(i.source)) {
+            if (within(i, only, topics)) {
                 pool.add(i);
             }
         }
@@ -701,6 +720,24 @@ public final class Main extends Activity {
                 Tone.ON_SURFACE_VARIANT), wideAt(28));
         }
         return holder[0];
+    }
+
+    /** What a chip names before a topic, so a topic never takes a source's place. */
+    private static final String TOPIC = "#";
+
+    /** Whether a card belongs under a chip: all, a source, a topic, or blogs under no topic. */
+    private static boolean within(Item i, String chip, java.util.Map<String, String> topics) {
+        if (chip.length() == 0) {
+            return true;
+        }
+        String topic = i.list.length() > 0 ? topics.get(i.list) : null;
+        if (chip.startsWith(TOPIC)) {
+            return topic != null && topic.equals(chip.substring(TOPIC.length()));
+        }
+        if (Item.BLOG.equals(chip)) {
+            return Item.BLOG.equals(i.source) && topic == null;
+        }
+        return chip.equals(i.source);
     }
 
     private String streamLine() {
@@ -772,6 +809,7 @@ public final class Main extends Activity {
             top.addView(words(Letter.LABEL_M, ago(System.currentTimeMillis() - i.when), Tone.LIVE));
         }
         card.addView(top, wide());
+        picture(card, i);
         TextView title = Letter.serif(words(Letter.TITLE_M, shown(i.title), Tone.ON_SURFACE));
         title.setMaxLines(4);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -808,6 +846,58 @@ public final class Main extends Activity {
         });
         return card;
     }
+
+    /**
+     * A card's picture under its first line: the one its list names, else
+     * the one its page names, asked for once in the background and set in
+     * when it comes. A picture too small to be one, or one that does not
+     * come, leaves no gap.
+     */
+    private void picture(final LinearLayout card, Item i) {
+        if (!Keep.pictures(this)) {
+            return;
+        }
+        String src = i.picture;
+        if (src.length() == 0 && i.link.length() > 0) {
+            String found = Faces.known(this, i.link);
+            if (found == null) {
+                if (Keep.pagePictures(this)) {
+                    Faces.look(this, i.link, new Faces.Found() {
+                        public void found(String picture) {
+                            if (picture.length() > 0 && card.getChildCount() > 1 && !(card.getChildAt(1) instanceof ImageView)) {
+                                card.addView(pictureView(picture), 1, pictureAt());
+                            }
+                        }
+                    });
+                }
+                return;
+            }
+            src = found;
+        }
+        if (src.length() > 0) {
+            card.addView(pictureView(src), pictureAt());
+        }
+    }
+
+    private LinearLayout.LayoutParams pictureAt() {
+        LinearLayout.LayoutParams at = wideAt(10);
+        at.height = Round.dp(PICTURE_DP);
+        return at;
+    }
+
+    private ImageView pictureView(String src) {
+        ImageView v = new ImageView(this);
+        v.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        v.setBackground(Round.box(Tone.of(Tone.SURFACE_HIGH), Round.M));
+        v.setClipToOutline(true);
+        Pictures.into(v, src, getResources().getDisplayMetrics().widthPixels, PICTURE_LEAST);
+        return v;
+    }
+
+    /** A card's picture: this tall, cut to fill the card's width. */
+    private static final int PICTURE_DP = 168;
+    /** A picture narrower than this is a mark or a face, not a picture of the piece. */
+    private static final int PICTURE_LEAST = 240;
 
     /** A card's line in the language asked for, once its translation is kept; until then as written. */
     private String shown(String text) {
@@ -1591,6 +1681,14 @@ public final class Main extends Activity {
                             }
                         }
                         Keep.saveLists(Main.this, Item.BLOG, join(have, "\n"));
+                        /* A folder of the file is a topic; a list already under one keeps it. */
+                        java.util.LinkedHashMap<String, String> kept = Keep.topics(Main.this);
+                        for (java.util.Map.Entry<String, String> e : Opml.topics(text).entrySet()) {
+                            String a = e.getKey().replaceFirst("(?i)^http://", "http://").replaceFirst("(?i)^https://", "https://");
+                            if (have.contains(a) && !kept.containsKey(a)) {
+                                Keep.saveTopic(Main.this, a, e.getValue());
+                            }
+                        }
                         if (added > 0) {
                             Keep.setOn(Main.this, Item.BLOG, true);
                         }
@@ -1797,8 +1895,59 @@ public final class Main extends Activity {
             }
         }));
         groups.add(h);
+        if (Item.BLOG.equals(i.source) && i.list.length() > 0) {
+            final String topic = Keep.topics(this).get(i.list);
+            ArrayList<Bloom.Row> t = new ArrayList<Bloom.Row>();
+            t.add(new Bloom.Row(Glyph.STREAM, topic == null ? Words.s("topic_set") : Words.s("topic_is").replace("{t}", topic),
+                null, false, new Bloom.Act() {
+                    public boolean act(Bloom.Row row, Bloom b) {
+                        menu(topicRows(i.list), false);
+                        return true;
+                    }
+                }));
+            groups.add(t);
+        }
         return groups;
     }
+
+    /** The topics a list may be put under: each one there is, a new one, or none. */
+    private ArrayList<ArrayList<Bloom.Row>> topicRows(final String list) {
+        ArrayList<ArrayList<Bloom.Row>> groups = new ArrayList<ArrayList<Bloom.Row>>();
+        ArrayList<Bloom.Row> g = new ArrayList<Bloom.Row>();
+        final String now = Keep.topics(this).get(list);
+        for (final String t : new java.util.TreeSet<String>(Keep.topics(this).values())) {
+            g.add(new Bloom.Row(Glyph.STREAM, (t.equals(now) ? "\u2713  " : "") + t, null, false, new Bloom.Act() {
+                public boolean act(Bloom.Row row, Bloom b) {
+                    Keep.saveTopic(Main.this, list, t);
+                    show(front());
+                    return true;
+                }
+            }));
+        }
+        groups.add(g);
+        ArrayList<Bloom.Row> h = new ArrayList<Bloom.Row>();
+        h.add(new Bloom.Row(Glyph.STREAM, Words.s("topic_new"), null, false, new Bloom.Act() {
+            public boolean act(Bloom.Row row, Bloom b) {
+                topicFor = list;
+                askFor("topic", "", Words.s("topic_hint"), Glyph.STREAM);
+                return true;
+            }
+        }));
+        if (now != null) {
+            h.add(new Bloom.Row(Glyph.STREAM, Words.s("topic_none"), null, false, new Bloom.Act() {
+                public boolean act(Bloom.Row row, Bloom b) {
+                    Keep.saveTopic(Main.this, list, "");
+                    show(front());
+                    return true;
+                }
+            }));
+        }
+        groups.add(h);
+        return groups;
+    }
+
+    /** The list a new topic is being named for. */
+    private String topicFor = "";
 
     private void menu(ArrayList<ArrayList<Bloom.Row>> groups) {
         menu(groups, false);
@@ -1889,8 +2038,10 @@ public final class Main extends Activity {
         if (blogs.isEmpty()) {
             c.addView(words(Letter.BODY_M, Words.s("blogs_none"), Tone.ON_SURFACE_VARIANT), wideAt(8));
         }
+        java.util.LinkedHashMap<String, String> under = Keep.topics(this);
         for (final String a : blogs) {
-            c.addView(row(a.replaceFirst("^https?://", ""), Words.s("remove"), new View.OnClickListener() {
+            String t = under.get(a);
+            c.addView(row((t != null ? t + "  \u00B7  " : "") + a.replaceFirst("^https?://", ""), Words.s("remove"), new View.OnClickListener() {
                 public void onClick(View v) {
                     ArrayList<String> have = Gather.addresses(Keep.lists(Main.this, Item.BLOG), new String[0]);
                     have.remove(a);
@@ -1909,6 +2060,27 @@ public final class Main extends Activity {
                 openList();
             }
         }), wideAt(8));
+
+        c.addView(words(Letter.LABEL_L, Words.s("pictures"), Tone.PRIMARY), wideAt(26));
+        Flow pics = new Flow(this, Round.dp(8));
+        final boolean picsOn = Keep.pictures(this);
+        final boolean pageOn = Keep.pagePictures(this);
+        pics.addView(capsule((picsOn ? "\u2713  " : "") + Words.s("pictures_on"), picsOn, new View.OnClickListener() {
+            public void onClick(View v) {
+                Keep.savePictures(Main.this, !picsOn);
+                show(SETTINGS);
+            }
+        }));
+        if (picsOn) {
+            pics.addView(capsule((pageOn ? "\u2713  " : "") + Words.s("pictures_page"), pageOn, new View.OnClickListener() {
+                public void onClick(View v) {
+                    Keep.savePagePictures(Main.this, !pageOn);
+                    show(SETTINGS);
+                }
+            }));
+        }
+        c.addView(pics, wideAt(10));
+        c.addView(words(Letter.BODY_M, Words.s("pictures_how"), Tone.ON_SURFACE_VARIANT), wideAt(8));
 
         c.addView(words(Letter.LABEL_L, Words.s("actions"), Tone.PRIMARY), wideAt(26));
         Flow shape = new Flow(this, Round.dp(8));
@@ -2501,7 +2673,7 @@ public final class Main extends Activity {
         asking = kind;
         ask.setInputType(android.text.InputType.TYPE_CLASS_TEXT
             | android.text.InputType.TYPE_TEXT_VARIATION_URI);
-        if (kind == null) {
+        if (kind == null || "topic".equals(kind)) {
             ask.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         }
         ask.setText(start);
@@ -2558,6 +2730,11 @@ public final class Main extends Activity {
                 Keep.saveLists(this, Item.SITE, join(have, "\n"));
             }
             redraw(SETTINGS);
+        } else if ("topic".equals(kind)) {
+            if (typed.length() > 0 && topicFor.length() > 0) {
+                Keep.saveTopic(this, topicFor, typed);
+            }
+            show(front());
         } else if ("blog".equals(kind)) {
             String address = Feed.address(typed);
             if (address == null && typed.matches("[\\w.-]+\\.[a-z]{2,}.*")) {

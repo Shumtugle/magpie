@@ -44,6 +44,8 @@ final class Feed {
         String author = "";
         /** The moment it was written, or -1 when the list does not say. */
         long when = -1L;
+        /** A picture of it, as the list names one. */
+        String picture = "";
     }
 
     /** The shape the list was written in, as the log names it. */
@@ -196,7 +198,21 @@ final class Feed {
                 continue;
             }
 
+            /* A picture named by its own element, at any depth in the entry: the first one stays. */
+            if (entry != null && entry.picture.length() == 0) {
+                String pic = pictureOf(name, s);
+                if (pic.length() > 0) {
+                    entry.picture = resolve(base, pic);
+                }
+            }
+
             if (s.closed) {
+                continue;
+            }
+
+            /* A group of the same piece's media is walked into, for the picture among them. */
+            if (entry != null && name.equals("media:group")) {
+                open.add(s.name);
                 continue;
             }
 
@@ -229,9 +245,15 @@ final class Feed {
                     entryWhenSoft = text(raw, false);
                 } else if (name.equals("description") || name.equals("summary")) {
                     entry.summary = prose(raw);
+                    if (entry.picture.length() == 0) {
+                        entry.picture = resolve(base, firstPicture(raw));
+                    }
                 } else if (name.equals("content:encoded") || name.equals("content")) {
                     if (entry.summary.length() == 0) {
                         entry.summary = prose(raw);
+                    }
+                    if (entry.picture.length() == 0) {
+                        entry.picture = resolve(base, firstPicture(raw));
                     }
                 } else if (name.equals("author") || name.equals("dc:creator")) {
                     if (entry.author.length() == 0) {
@@ -274,6 +296,103 @@ final class Feed {
         f.entries.clear();
         f.entries.addAll(kept);
         return f;
+    }
+
+    // ------------------------------------------------------------------ pictures
+
+    private static final Pattern IMG = Pattern.compile("(?is)<img\\b([^>]*)>");
+    /** Pictures that are not pictures of the piece: counters, buttons, smileys, the list's own marks. */
+    private static final Pattern NOT_A_PICTURE = Pattern.compile(
+        "(?i)(pixel|counter|tracker|spacer|blank\\.|emoji|smil|badge|button|share|icon|logo|avatar|gravatar|feeds\\.|stats\\.|/ad[sv]?/)");
+
+    /** The picture an element of an entry names by its attributes: the list's own way of saying it. */
+    private static String pictureOf(String name, Scan s) {
+        if (name.equals("media:thumbnail")) {
+            return s.attr("url");
+        }
+        if (name.equals("media:content")) {
+            String type = s.attr("type").toLowerCase(Locale.ROOT);
+            String medium = s.attr("medium").toLowerCase(Locale.ROOT);
+            String url = s.attr("url");
+            if (medium.equals("image") || type.startsWith("image/")
+                || (medium.length() == 0 && type.length() == 0 && url.matches("(?i).*\\.(jpe?g|png|webp)([?#].*)?$"))) {
+                return url;
+            }
+        }
+        if (name.equals("enclosure") && s.attr("type").toLowerCase(Locale.ROOT).startsWith("image/")) {
+            return s.attr("url");
+        }
+        if (name.equals("itunes:image")) {
+            return s.attr("href");
+        }
+        return "";
+    }
+
+    /** The first picture in a piece of markup that is a picture of the piece, not a counter or a mark. */
+    static String firstPicture(String raw) {
+        if (raw == null || raw.length() == 0) {
+            return "";
+        }
+        String html = raw;
+        if (html.contains("&lt;img") || html.contains("&lt;IMG")) {
+            html = decode(html);
+        }
+        html = html.replace("<![CDATA[", "").replace("]]>", "");
+        Matcher m = IMG.matcher(html);
+        while (m.find()) {
+            Map<String, String> a = attrs(m.group(1));
+            String src = a.get("src");
+            if (src == null || src.length() == 0 || src.startsWith("data:")) {
+                src = a.get("data-src");
+            }
+            if (src == null || src.length() == 0 || src.startsWith("data:")) {
+                continue;
+            }
+            src = decode(src.trim());
+            if (tiny(a.get("width")) || tiny(a.get("height")) || NOT_A_PICTURE.matcher(src).find()) {
+                continue;
+            }
+            return src;
+        }
+        return "";
+    }
+
+    private static boolean tiny(String size) {
+        if (size == null) {
+            return false;
+        }
+        String n = size.replaceAll("[^0-9].*$", "");
+        return n.length() > 0 && n.length() < 5 && Integer.parseInt(n) < 64;
+    }
+
+    private static final Pattern META_TAG = Pattern.compile("(?is)<meta\\b([^>]*)>");
+
+    /** The picture a page names for itself when it is shared, read from its head. */
+    static String pagePicture(String html, String address) {
+        if (html == null) {
+            return "";
+        }
+        int end = html.toLowerCase(Locale.ROOT).indexOf("</head");
+        String head = end > 0 ? html.substring(0, end) : html;
+        Matcher m = META_TAG.matcher(head);
+        String second = "";
+        while (m.find()) {
+            Map<String, String> a = attrs(m.group(1));
+            String key = (a.containsKey("property") ? a.get("property") : a.containsKey("name") ? a.get("name") : "")
+                .toLowerCase(Locale.ROOT);
+            String value = a.get("content");
+            if (value == null || value.trim().length() == 0) {
+                continue;
+            }
+            value = resolve(address, decode(value.trim()));
+            if (key.equals("og:image") || key.equals("og:image:url") || key.equals("og:image:secure_url")) {
+                return value;
+            }
+            if ((key.equals("twitter:image") || key.equals("twitter:image:src")) && second.length() == 0) {
+                second = value;
+            }
+        }
+        return second;
     }
 
     private static void finish(Entry e, String base) {
@@ -370,8 +489,12 @@ final class Feed {
                 continue;
             }
             String words = text(m.group(2), true).replaceAll("\\s+", " ").trim();
-            if (words.length() < 20) {
+            String pic = firstPicture(m.group(2));
+            if (words.length() < 20 && pic.length() == 0) {
                 continue;
+            }
+            if (words.length() < 20) {
+                words = "";
             }
             Entry e = byLink.get(link);
             if (e == null) {
@@ -384,15 +507,25 @@ final class Feed {
             if (words.length() > e.title.length()) {
                 e.title = clip(words, 200);
             }
+            if (e.picture.length() == 0) {
+                e.picture = resolve(f.address, firstPicture(m.group(2)));
+            }
+        }
+        // a link that is only a picture names no piece by itself: its picture waits for the link with words
+        ArrayList<Entry> titled = new ArrayList<Entry>();
+        for (Entry e : byLink.values()) {
+            if (e.title.length() > 0) {
+                titled.add(e);
+            }
         }
         // where most pieces carry a number, the links without one are the site's own pages, not pieces
         ArrayList<Entry> numbered = new ArrayList<Entry>();
-        for (Entry e : byLink.values()) {
+        for (Entry e : titled) {
             if (path(e.link).matches(".*/[^/]*\\d{3,}[^/]*/?$")) {
                 numbered.add(e);
             }
         }
-        java.util.Collection<Entry> pieces = numbered.size() >= PAGE_LEAST ? numbered : byLink.values();
+        java.util.Collection<Entry> pieces = numbered.size() >= PAGE_LEAST ? numbered : titled;
         if (pieces.size() >= PAGE_LEAST) {
             for (Entry e : pieces) {
                 if (f.entries.size() >= PAGE_MOST) {
