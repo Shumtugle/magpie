@@ -4,7 +4,7 @@ SDK=${SDK:-$HOME/sdk/android-33.jar}
 # The translator built for the phone's processor, shared with the other applications (its own
 # repository holds the library, its class and the script that builds it): it goes into lib/.
 MACHINE=${MACHINE:?say where the translator library is: MACHINE=<path to libmachine.so>}
-NAME=${1:-magpie-0.1.14}
+NAME=${1:-magpie-0.1.15}
 OUT=$PWD/out
 rm -rf build "$OUT"; mkdir -p build/classes build/gen build/assets/modules "$OUT"
 

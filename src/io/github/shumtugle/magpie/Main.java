@@ -2683,6 +2683,20 @@ public final class Main extends Activity {
     private View catalogScreen() {
         ScrollView[] holder = new ScrollView[1];
         LinearLayout c = column(holder);
+        /* The storehouse's index asked again when old, and a newer catalogue fetched when it names one. */
+        final Runnable fresh = new Runnable() {
+            public void run() {
+                if (CATALOG.equals(front())) {
+                    show(CATALOG);
+                }
+            }
+        };
+        Local.refresh(this, new Runnable() {
+            public void run() {
+                Catalog.refresh(Main.this, fresh);
+            }
+        });
+        Catalog.refresh(this, fresh);
         final List<Catalog.Rubric> all = Catalog.all(this);
         int lists = 0;
         for (Catalog.Rubric r : all) {

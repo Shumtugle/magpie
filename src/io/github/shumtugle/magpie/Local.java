@@ -164,6 +164,28 @@ final class Local {
         return pieces(c).get(BASE);
     }
 
+    /** The newest piece of the storehouse with this id, as the kept index names it; null when it names none. */
+    static JSONObject newest(Context c, String id) {
+        File index = indexFile(c);
+        if (!index.exists()) {
+            return null;
+        }
+        try {
+            JSONArray all = new JSONObject(new String(drain(new FileInputStream(index)), "UTF-8")).getJSONArray("modules");
+            JSONObject best = null;
+            for (int i = 0; i < all.length(); i++) {
+                JSONObject m = all.getJSONObject(i);
+                if (id.equals(m.optString("id")) && fromStorehouse(m)
+                    && (best == null || m.optInt("version") > best.optInt("version"))) {
+                    best = m;
+                }
+            }
+            return best;
+        } catch (Exception broken) {
+            return null;
+        }
+    }
+
     /** The languages that can come into Russian here: English and each with a model into English, by code. */
     static ArrayList<String> languages(Context c) {
         ArrayList<String> out = new ArrayList<String>();
