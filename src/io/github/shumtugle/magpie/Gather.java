@@ -93,6 +93,14 @@ final class Gather {
             return Sources.fromSmallBoard(text);
         }
         if (!Feed.looksLike(text)) {
+            /*
+             * Only a page kept as a page is read for its links. A list's own address that answers
+             * with a page (a wall, a block, a moved list) is silent, not a front page: read as one,
+             * it filled the stream with its site's headlines, every one new, dates and all.
+             */
+            if (Feed.namesList(address)) {
+                throw new Exception("not a list");
+            }
             Feed page = Feed.fromPage(text, got.address);
             if (page.entries.isEmpty()) {
                 throw new Exception("not a list");
@@ -166,7 +174,7 @@ final class Gather {
                             lists.add(got);
                             Trace.note("gather: " + one[0] + " " + Feed.host(one[1]) + ", " + got.size());
                         } catch (Throwable t) {
-                            silent.add(one[0]);
+                            silent.add(one[0] + "\t" + one[1]);
                             Trace.note("gather: " + one[0] + " " + Feed.host(one[1]) + " silent, " + Net.why(t));
                         }
                         final boolean done;

@@ -441,6 +441,9 @@ links_title	Ссылки из статьи · {n}
 # repository · {host}
 link_repo	репозиторий · {host}
 
+# translated
+card_turned	перевод
+
 # other blogs
 topic_other	Другие блоги
 

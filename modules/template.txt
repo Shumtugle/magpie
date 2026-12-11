@@ -372,6 +372,9 @@ links_title
 # repository · {host}
 link_repo	
 
+# translated
+card_turned	
+
 # other blogs
 topic_other	
 

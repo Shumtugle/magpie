@@ -684,6 +684,11 @@ public final class Main extends Activity {
                         show(STREAM);
                     }
                 });
+            /* The count speaks lower than the name: the stream is the thing, not its size. */
+            android.text.SpannableString said = new android.text.SpannableString(name + "  " + n);
+            said.setSpan(new android.text.style.ForegroundColorSpan((chip.getCurrentTextColor() & 0x00FFFFFF) | 0x8C000000),
+                name.length(), said.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            chip.setText(said);
             chips.addView(chip);
         }
         c.addView(chips, wideAt(18));
@@ -755,9 +760,19 @@ public final class Main extends Activity {
             b.append(Words.s("read_at").replace("{t}", ago(System.currentTimeMillis() - at)));
         }
         if (!silent.isEmpty()) {
-            StringBuilder names = new StringBuilder();
+            /* Each source named once, with how many of its lists were silent when it has more than one. */
+            java.util.LinkedHashMap<String, Integer> by = new java.util.LinkedHashMap<String, Integer>();
             for (String s : new java.util.LinkedHashSet<String>(silent)) {
-                names.append(names.length() > 0 ? ", " : "").append(Item.name(s));
+                String kind = s.indexOf('\t') >= 0 ? s.substring(0, s.indexOf('\t')) : s;
+                Integer n = by.get(kind);
+                by.put(kind, n == null ? 1 : n + 1);
+            }
+            StringBuilder names = new StringBuilder();
+            for (java.util.Map.Entry<String, Integer> e : by.entrySet()) {
+                names.append(names.length() > 0 ? ", " : "").append(Item.name(e.getKey()));
+                if (Item.BLOG.equals(e.getKey())) {
+                    names.append(" ").append(e.getValue());
+                }
             }
             b.append(b.length() > 0 ? "  ·  " : "").append(Words.s("silent").replace("{s}", names));
         }
@@ -806,6 +821,10 @@ public final class Main extends Activity {
         String host = i.host();
         if (host.length() > 0 && !host.equals(Ways.get(i.source + ".host"))) {
             rest.append("  ·  ").append(host);
+        }
+        /* Words shown in translation say so: they are not the author's own. */
+        if (glossing && !shown(i.title).equals(i.title)) {
+            rest.append("  ·  ").append(Words.s("card_turned"));
         }
         TextView where = words(Letter.LABEL_M, rest.toString(), Tone.ON_SURFACE_VARIANT);
         where.setSingleLine(true);

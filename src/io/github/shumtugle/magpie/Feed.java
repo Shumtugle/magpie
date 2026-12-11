@@ -504,6 +504,7 @@ final class Feed {
                 byLink.put(link, e);
             }
             // the same piece is often linked twice, by its picture and by its title: the longer words are the title
+            words = withoutDate(words);
             if (words.length() > e.title.length()) {
                 e.title = clip(words, 200);
             }
@@ -535,6 +536,28 @@ final class Feed {
             }
         }
         return f;
+    }
+
+    /** An address that names a list by its own words: a page found there is not the list, whatever it holds. */
+    static boolean namesList(String address) {
+        return address != null && address.replaceFirst("(?i)^https?://[^/]+", "")
+            .matches("(?i).*(rss|feed|atom|\\.xml|\\.rdf|syndication|backend).*");
+    }
+
+    /** A date or an age a front page writes after a title, taken off it. */
+    private static final Pattern TRAILING_DATE = Pattern.compile(
+        "(?i)\\s*[-|\u00B7\u2013\u2014,]?\\s*(?:"
+        + "\\d{1,2}\\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?,?\\s+\\d{4}"
+        + "|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?\\s+\\d{1,2},?\\s+\\d{4}"
+        + "|\\d{1,2}[./]\\d{1,2}[./]\\d{2,4}|\\d{4}-\\d{2}-\\d{2}"
+        + "|\\d{1,2}\\s+[\u0430-\u044f]+\\s+\\d{4}(?:\\s+\u0433(?:\\.|\u043e\u0434\u0430)?)?"
+        + "|\\d+\\s*(?:min|mins|minutes?|hours?|hrs?|days?|h|d)\\s+ago"
+        + "|(?:today|yesterday)"
+        + ")(?:,?\\s+\\d{1,2}:\\d{2})?\\s*$");
+
+    static String withoutDate(String title) {
+        String t = TRAILING_DATE.matcher(title).replaceFirst("").trim();
+        return t.length() >= 12 ? t : title;
     }
 
     private static String bare(String h) {

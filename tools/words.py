@@ -131,6 +131,7 @@ W = [
  ('open_with', 'open with…'),
  ('links_title', 'links in the piece · {n}'),
  ('link_repo', 'repository · {host}'),
+ ('card_turned', 'translated'),
  ('topic_other', 'other blogs'),
  ('topic_set', 'put this blog under a topic'),
  ('topic_is', 'topic: {t}'),

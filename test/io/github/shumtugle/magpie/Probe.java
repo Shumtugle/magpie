@@ -258,6 +258,13 @@ public class Probe {
     check("a piece is no furniture", !Links.chrome("https://www.xda-developers.com/forget-goodreads-use-self-hosted-book-tracker/"));
     check("a repository's topics page is still a repository's", !Links.chrome("https://github.com/o/r/topics"));
 
+    check("a list's own address is no front page", Feed.namesList("https://www.gsmarena.com/rss-news-reviews.php3") && Feed.namesList("https://a.example/feed/") && Feed.namesList("https://a.example/index.xml"));
+    check("a front page is one", !Feed.namesList("https://rozetked.me/") && !Feed.namesList("https://a.example/news"));
+    check("a date after a title taken off", Feed.withoutDate("iPhone 20 Pro and Pro Max rumored to come in two versions 10 December 2026").equals("iPhone 20 Pro and Pro Max rumored to come in two versions"));
+    check("the other ways of writing it", Feed.withoutDate("A new phone is out - Dec 10, 2026").equals("A new phone is out") && Feed.withoutDate("A new phone is out 3 hours ago").equals("A new phone is out")
+        && Feed.withoutDate("\u041d\u043e\u0432\u044b\u0439 \u0442\u0435\u043b\u0435\u0444\u043e\u043d \u0432\u044b\u0448\u0435\u043b 10 \u0434\u0435\u043a\u0430\u0431\u0440\u044f 2026").equals("\u041d\u043e\u0432\u044b\u0439 \u0442\u0435\u043b\u0435\u0444\u043e\u043d \u0432\u044b\u0448\u0435\u043b"));
+    check("a year in a title stays", Feed.withoutDate("The best phones of 2026").equals("The best phones of 2026"));
+
     System.out.println("Latin letters");
     check("spelled", Translit.latin(e("spell")).equals("Shchyotka i ya"));
     System.out.println(fails==0 ? "ALL OK" : fails+" FAILED");
