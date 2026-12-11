@@ -444,6 +444,36 @@ link_repo	репозиторий · {host}
 # translated
 card_turned	перевод
 
+# sets
+sets	Наборы
+
+# my lists
+set_own	Мои ленты
+
+# Look through lists without taking them: every rubric in a language, or one topic. Switching back to your own lists costs nothing; a set held long on its capsule leaves the row.
+sets_what	Смотреть ленты, не подписываясь: все рубрики на одном языке или одна тема. Вернуться к своим лентам — одно касание; долгое нажатие убирает набор из ряда.
+
+# languages
+sets_languages	Языки
+
+# Any rubric of the catalogue, a country or a city among them, can be looked through from its own page.
+sets_more	Любую рубрику каталога — и страну, и город — можно смотреть с её страницы.
+
+# {n} lists of {all} read
+set_line	Читается лент: {n} из {all}
+
+# no model on the phone for {lang}
+set_no_model	для языка «{lang}» модели на телефоне нет
+
+# take these {n} lists as my own
+set_take	Взять эти ленты в свои ({n})
+
+# taken: they go with your own lists from the next refresh
+set_taken	Взяты: со следующего обновления — вместе с вашими лентами
+
+# look through, not taking
+rubric_look	Смотреть, не подписываясь
+
 # other blogs
 topic_other	Другие блоги
 

@@ -32,16 +32,40 @@ final class Store {
     // ------------------------------------------------------------------ the stream
 
     static void saveStream(Context c, List<Item> items) {
+        saveStream(c, items, "");
+    }
+
+    /** One's own stream under the empty name; a set's under its own, in a file of its own. */
+    static void saveStream(Context c, List<Item> items, String kept) {
         JSONArray all = new JSONArray();
         for (Item i : items) {
             all.put(i.json());
         }
-        write(new File(c.getFilesDir(), "stream.json"), all.toString());
+        write(streamFile(c, kept), all.toString());
+    }
+
+    private static File streamFile(Context c, String kept) {
+        if (kept == null || kept.length() == 0) {
+            return new File(c.getFilesDir(), "stream.json");
+        }
+        File d = new File(c.getFilesDir(), "sets");
+        d.mkdirs();
+        return new File(d, Integer.toHexString(kept.hashCode()) + ".json");
+    }
+
+    /** When a set's stream was last read; 0 when never. */
+    static long streamAt(Context c, String kept) {
+        File f = streamFile(c, kept);
+        return f.exists() ? f.lastModified() : 0;
     }
 
     static ArrayList<Item> stream(Context c) {
+        return stream(c, "");
+    }
+
+    static ArrayList<Item> stream(Context c, String kept) {
         ArrayList<Item> out = new ArrayList<Item>();
-        String s = read(new File(c.getFilesDir(), "stream.json"));
+        String s = read(streamFile(c, kept));
         if (s.length() == 0) {
             return out;
         }

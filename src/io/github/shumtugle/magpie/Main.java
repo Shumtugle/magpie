@@ -63,6 +63,7 @@ public final class Main extends Activity {
     private static final String TURN = "turn";
     private static final String CATALOG = "catalog";
     private static final String RUBRIC = "rubric";
+    private static final String SETS = "sets";
 
     private static final int SAVE_AS = 7;
     private static final int OPEN_LIST = 8;
@@ -137,13 +138,18 @@ public final class Main extends Activity {
         Words.load(this);
         Ways.ready(this);
         build();
-        stream = Store.stream(this);
+        set = Keep.text(this, "set", "");
+        setNow = set.length() > 0 ? Sets.of(this, set, Keep.into(this)) : null;
+        if (setNow == null) {
+            set = "";
+        }
+        stream = Store.stream(this, set);
         glossing = Keep.gloss(this);
         Trace.note("started, " + stream.size() + " kept");
         trail.add(STREAM);
         scenes.add(null);
         show(STREAM);
-        if (System.currentTimeMillis() - Keep.readAt(this) > 20L * 60L * 1000L) {
+        if (System.currentTimeMillis() - (set.length() > 0 ? Store.streamAt(this, set) : Keep.readAt(this)) > 20L * 60L * 1000L) {
             gather();
         }
         handle(getIntent());
@@ -466,6 +472,8 @@ public final class Main extends Activity {
             made = catalogScreen();
         } else if (RUBRIC.equals(screen)) {
             made = rubricScreen();
+        } else if (SETS.equals(screen)) {
+            made = setsScreen();
         } else {
             made = journalScreen();
         }
@@ -648,20 +656,28 @@ public final class Main extends Activity {
                     go(SETTINGS);
                 }
             }));
+        c.addView(setRow(), wideAt(14));
+        if (setNow != null) {
+            c.addView(setLine(), wideAt(10));
+        }
         Flow chips = new Flow(this, Round.dp(8));
-        final java.util.LinkedHashMap<String, String> topics = Keep.topics(this);
+        final java.util.Map<String, String> topics = setNow != null ? setNow.rubricOf : Keep.topics(this);
         /* The sources first, then each topic the blogs are kept under; blogs under none keep the source's own name. */
         ArrayList<String> kinds = new ArrayList<String>();
         kinds.add("");
-        for (String s : new String[] {Item.SITE, Item.BOARD, Item.SMALL}) {
-            kinds.add(s);
+        if (setNow == null) {
+            for (String s : new String[] {Item.SITE, Item.BOARD, Item.SMALL}) {
+                kinds.add(s);
+            }
         }
         for (String t : new java.util.LinkedHashSet<String>(topics.values())) {
             kinds.add(TOPIC + t);
         }
-        kinds.add(Item.BLOG);
+        if (setNow == null) {
+            kinds.add(Item.BLOG);
+        }
         for (final String s : kinds) {
-            if (s.length() > 0 && !s.startsWith(TOPIC) && !Keep.on(this, s)) {
+            if (setNow == null && s.length() > 0 && !s.startsWith(TOPIC) && !Keep.on(this, s)) {
                 continue;
             }
             int n = 0;
@@ -753,7 +769,7 @@ public final class Main extends Activity {
 
     private String streamLine() {
         StringBuilder b = new StringBuilder();
-        long at = Keep.readAt(this);
+        long at = set.length() > 0 ? Store.streamAt(this, set) : Keep.readAt(this);
         if (Gather.busy()) {
             b.append(Words.s("reading"));
         } else if (at > 0) {
@@ -785,9 +801,17 @@ public final class Main extends Activity {
             return;
         }
         blob.busy(true);
-        Gather.stream(this, new Gather.Heard() {
+        final String reading = set;
+        Gather.Heard told = new Gather.Heard() {
             public void heard(List<Item> items, List<String> quiet, boolean done) {
                 if (isFinishing()) {
+                    return;
+                }
+                if (!reading.equals(set)) {
+                    /* Another set was chosen meanwhile: what comes is kept for its own, not shown here. */
+                    if (done) {
+                        blob.busy(false);
+                    }
                     return;
                 }
                 if (!items.isEmpty() || done) {
@@ -801,8 +825,198 @@ public final class Main extends Activity {
                     soon(STREAM);
                 }
             }
-        });
+        };
+        if (setNow != null) {
+            Gather.stream(this, setNow.plan(), set, told);
+        } else {
+            Gather.stream(this, told);
+        }
         redraw(STREAM);
+    }
+
+    // ------------------------------------------------------------------ sets looked through
+
+    /** The set the stream shows: empty for one's own lists; and the set made ready. */
+    private String set = "";
+    private Sets.Set setNow;
+
+    /** The stream switched to a set, or back to one's own with the empty key; read when it is old or was never read. */
+    private void choose(String key) {
+        Sets.Set next = key.length() > 0 ? Sets.of(this, key, Keep.into(this)) : null;
+        if (key.length() > 0 && next == null) {
+            return;
+        }
+        set = key;
+        setNow = next;
+        Keep.saveText(this, "set", key);
+        Sets.touch(this, key);
+        stream = Store.stream(this, key);
+        only = "";
+        streamLimit = PAGE;
+        silent = new ArrayList<String>();
+        boolean old = System.currentTimeMillis() - (key.length() > 0 ? Store.streamAt(this, key) : Keep.readAt(this))
+            > 20L * 60L * 1000L;
+        trail.clear();
+        scenes.clear();
+        trail.add(STREAM);
+        scenes.add(null);
+        show(STREAM);
+        if (old || stream.isEmpty()) {
+            gather();
+        }
+    }
+
+    /** A set's name on a capsule: its language's, or its rubric's. */
+    private String setName(String key) {
+        if (key.length() == 0) {
+            return Words.s("set_own");
+        }
+        if (key.startsWith(Sets.LANG)) {
+            String l = key.substring(Sets.LANG.length());
+            String n = language(l);
+            return n.length() > 0 ? Character.toUpperCase(n.charAt(0)) + n.substring(1) : l;
+        }
+        Catalog.Rubric r = Catalog.find(this, key.substring(Sets.RUBRIC.length()));
+        return r == null ? key : r.name(Keep.into(this));
+    }
+
+    /**
+     * What a set is, under its row: how many of its lists are read and how
+     * they will be translated, and the way to take them all as one's own.
+     */
+    private View setLine() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        String what = Words.s("set_line").replace("{n}", String.valueOf(setNow.feeds.size()))
+            .replace("{all}", String.valueOf(setNow.all));
+        String lang = setNow.lang;
+        if (lang.length() > 0 && !lang.equals(Keep.into(this))) {
+            boolean phone = "phone".equals(Keep.mt(this)) && Local.ready(this);
+            if (phone && !Local.canTurn(this, lang)) {
+                what += "  \u00B7  " + Words.s("set_no_model").replace("{lang}", language(lang));
+            }
+        }
+        box.addView(words(Letter.BODY_S, what, Tone.ON_SURFACE_VARIANT), wide());
+        final ArrayList<String> blogs = Gather.addresses(Keep.lists(this, Item.BLOG), new String[0]);
+        int missing = 0;
+        for (String f : setNow.feeds) {
+            if (!blogs.contains(f)) {
+                missing++;
+            }
+        }
+        if (missing > 0) {
+            final String topic = setName(set);
+            box.addView(capsule(Words.s("set_take").replace("{n}", String.valueOf(missing)), false,
+                new View.OnClickListener() {
+                    public void onClick(View v) {
+                        for (String f : setNow.feeds) {
+                            takeList(f, setNow.rubricOf.containsKey(f) && setNow.key.startsWith(Sets.LANG)
+                                ? setNow.rubricOf.get(f) : topic, true);
+                        }
+                        flash(Words.s("set_taken"));
+                        show(STREAM);
+                    }
+                }), wideAt(8));
+        }
+        return box;
+    }
+
+    /** The row of sets over the stream: one's own, the sets looked through last, and the way to all of them. */
+    private View setRow() {
+        Flow row = new Flow(this, Round.dp(8));
+        ArrayList<String> keys = new ArrayList<String>();
+        keys.add("");
+        for (String k : Sets.recent(this)) {
+            if (Sets.of(this, k, Keep.into(this)) != null) {
+                keys.add(k);
+            }
+        }
+        for (final String k : keys) {
+            final boolean on = k.equals(set);
+            TextView t = capsule(setName(k), on, new View.OnClickListener() {
+                public void onClick(View v) {
+                    if (!on) {
+                        choose(k);
+                    }
+                }
+            });
+            if (k.length() > 0) {
+                t.setOnLongClickListener(new View.OnLongClickListener() {
+                    public boolean onLongClick(View v) {
+                        Sets.forget(Main.this, k);
+                        if (k.equals(set)) {
+                            choose("");
+                        } else {
+                            show(STREAM);
+                        }
+                        return true;
+                    }
+                });
+            }
+            row.addView(t);
+        }
+        row.addView(capsule("+  " + Words.s("sets"), false, new View.OnClickListener() {
+            public void onClick(View v) {
+                go(SETS);
+            }
+        }));
+        return row;
+    }
+
+    /** All the sets: each language the catalogue has, the main topics, any rubric found by words. */
+    private View setsScreen() {
+        ScrollView[] holder = new ScrollView[1];
+        LinearLayout c = column(holder);
+        head(c, Words.s("sets"), Words.s("sets_what"));
+        final String into = Keep.into(this);
+        c.addView(words(Letter.LABEL_L, Words.s("sets_languages"), Tone.PRIMARY), wideAt(22));
+        Flow langs = new Flow(this, Round.dp(8));
+        for (java.util.Map.Entry<String, Integer> e : Sets.languages(this)) {
+            final String key = Sets.LANG + e.getKey();
+            if (e.getKey().equals(into)) {
+                continue;
+            }
+            String name = setName(key);
+            if (e.getValue() > 1) {
+                name += "  \u00B7  " + e.getValue();
+            }
+            langs.addView(capsule(name, key.equals(set), new View.OnClickListener() {
+                public void onClick(View v) {
+                    choose(key);
+                }
+            }));
+        }
+        c.addView(langs, wideAt(10));
+        c.addView(words(Letter.LABEL_L, Words.s("catalog_core"), Tone.PRIMARY), wideAt(22));
+        Flow core = new Flow(this, Round.dp(8));
+        ArrayList<Catalog.Rubric> main = new ArrayList<Catalog.Rubric>();
+        for (Catalog.Rubric r : Catalog.all(this)) {
+            if (r.word.length() > 0 && r.feeds.size() >= 3) {
+                main.add(r);
+            }
+        }
+        final java.text.Collator order = java.text.Collator.getInstance(new java.util.Locale(into));
+        java.util.Collections.sort(main, new java.util.Comparator<Catalog.Rubric>() {
+            public int compare(Catalog.Rubric a, Catalog.Rubric b) {
+                return order.compare(a.name(into), b.name(into));
+            }
+        });
+        for (final Catalog.Rubric r : main) {
+            final String key = Sets.RUBRIC + r.key;
+            core.addView(capsule(r.name(into), key.equals(set), new View.OnClickListener() {
+                public void onClick(View v) {
+                    choose(key);
+                }
+            }));
+        }
+        c.addView(core, wideAt(10));
+        c.addView(words(Letter.BODY_M, Words.s("sets_more"), Tone.ON_SURFACE_VARIANT), wideAt(22));
+        c.addView(capsule(Words.s("catalog_open"), false, new View.OnClickListener() {
+            public void onClick(View v) {
+                go(CATALOG);
+            }
+        }), wideAt(10));
+        return holder[0];
     }
 
     /** One thing found, as a card: where it is from and when, its title, a few words, its points and its talk. */
@@ -3079,6 +3293,11 @@ public final class Main extends Activity {
                     }
                 }));
         }
+        acts.addView(capsule(Words.s("rubric_look"), false, new View.OnClickListener() {
+            public void onClick(View v) {
+                choose(Sets.RUBRIC + r.key);
+            }
+        }));
         c.addView(acts, wideAt(14));
         c.addView(words(Letter.BODY_S, Words.s("rubric_how"), Tone.OUTLINE), wideAt(8));
         /* A list read before is named as it names itself; one never read, by its address. */

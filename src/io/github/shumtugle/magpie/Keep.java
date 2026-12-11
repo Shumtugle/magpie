@@ -50,6 +50,15 @@ public final class Keep {
         store(context).edit().putString("lists." + source, lines).apply();
     }
 
+    /** A plain kept text, by its name. */
+    public static String text(Context context, String name, String otherwise) {
+        return store(context).getString(name, otherwise);
+    }
+
+    public static void saveText(Context context, String name, String value) {
+        store(context).edit().putString(name, value).apply();
+    }
+
     /** The topic each list is kept under, by its address; a list with none is not in the map. */
     public static java.util.LinkedHashMap<String, String> topics(Context context) {
         java.util.LinkedHashMap<String, String> out = new java.util.LinkedHashMap<String, String>();

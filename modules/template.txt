@@ -375,6 +375,36 @@ link_repo
 # translated
 card_turned	
 
+# sets
+sets	
+
+# my lists
+set_own	
+
+# Look through lists without taking them: every rubric in a language, or one topic. Switching back to your own lists costs nothing; a set held long on its capsule leaves the row.
+sets_what	
+
+# languages
+sets_languages	
+
+# Any rubric of the catalogue, a country or a city among them, can be looked through from its own page.
+sets_more	
+
+# {n} lists of {all} read
+set_line	
+
+# no model on the phone for {lang}
+set_no_model	
+
+# take these {n} lists as my own
+set_take	
+
+# taken: they go with your own lists from the next refresh
+set_taken	
+
+# look through, not taking
+rubric_look	
+
 # other blogs
 topic_other	
 

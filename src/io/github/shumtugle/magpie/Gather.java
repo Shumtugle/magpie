@@ -136,12 +136,19 @@ final class Gather {
 
     /** Every source read again; the stream is laid anew and kept. */
     static void stream(final Context context, final Heard heard) {
+        stream(context, plan(context.getApplicationContext()), "", heard);
+    }
+
+    /**
+     * A stream read from a plan of lists and kept under a name: the empty name
+     * is one's own stream; a set looked through without taking it keeps its own.
+     */
+    static void stream(final Context context, final ArrayList<String[]> plan, final String kept, final Heard heard) {
         if (busy) {
             return;
         }
         busy = true;
         final Context c = context.getApplicationContext();
-        final ArrayList<String[]> plan = plan(c);
         if (firstSeen.isEmpty()) {
             for (Item i : Store.stream(c)) {
                 if (i.link != null && i.when > 0) {
@@ -187,8 +194,10 @@ final class Gather {
                             merged = Sources.merge(new ArrayList<List<Item>>(lists));
                         }
                         if (done) {
-                            Store.saveStream(c, merged);
-                            Keep.saveReadAt(c, System.currentTimeMillis());
+                            Store.saveStream(c, merged, kept);
+                            if (kept.length() == 0) {
+                                Keep.saveReadAt(c, System.currentTimeMillis());
+                            }
                             busy = false;
                         }
                         post(new Runnable() {
