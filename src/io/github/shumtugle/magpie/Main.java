@@ -534,6 +534,7 @@ public final class Main extends Activity {
             return;
         }
         String f = front();
+        light(f);
         blob.leaving(trail.size() > 1);
         blob.busy(STREAM.equals(f) && Gather.busy());
         hereMark.kind(Glyph.SEARCH);
@@ -550,6 +551,47 @@ public final class Main extends Activity {
         } else {
             hereWord.setText(Words.s("search_hint"));
         }
+    }
+
+    /** The tone the stage is lit with now, so it is drawn again only when it changes. */
+    private String lit = "";
+
+    /**
+     * The stage lit in the tone of the screen in front: one's own stream in
+     * the primary tone, each set in a hue of its own, the sets and the
+     * catalogue, the translator and the shelf each in theirs, the settings
+     * and the journal in plain light.
+     */
+    private void light(String screen) {
+        String key = screen + "|" + (STREAM.equals(screen) ? set : "");
+        if (key.equals(lit)) {
+            return;
+        }
+        lit = key;
+        int tint;
+        int answer = Tone.of(Tone.SECONDARY);
+        if (STREAM.equals(screen) && set.length() > 0) {
+            /* A set's own hue, the same each time it is chosen. */
+            float hue = ((set.hashCode() & 0x7fffffff) % 360);
+            tint = android.graphics.Color.HSVToColor(new float[] {hue, 0.55f, 0.95f});
+            answer = android.graphics.Color.HSVToColor(new float[] {(hue + 150) % 360, 0.45f, 0.9f});
+        } else if (STREAM.equals(screen) || SEARCH.equals(screen)) {
+            tint = Tone.of(Tone.PRIMARY);
+        } else if (SETS.equals(screen)) {
+            tint = Tone.of(Tone.TERTIARY);
+        } else if (CATALOG.equals(screen) || RUBRIC.equals(screen)) {
+            tint = Tone.of(Tone.SECONDARY);
+            answer = Tone.of(Tone.TERTIARY);
+        } else if (TURN.equals(screen)) {
+            tint = Tone.of(Tone.LIVE);
+        } else if (SHELF.equals(screen)) {
+            tint = Tone.of(Tone.TERTIARY);
+            answer = Tone.of(Tone.PRIMARY);
+        } else {
+            tint = Tone.of(Tone.ON_SURFACE);
+            answer = Tone.of(Tone.ON_SURFACE);
+        }
+        stage.setBackground(new Glow(Tone.of(Tone.SURFACE_LOW), tint, answer, Round.dp(Round.XL)));
     }
 
     private LinearLayout column(ScrollView[] holder) {
@@ -856,6 +898,12 @@ public final class Main extends Activity {
         silent = new ArrayList<String>();
         boolean old = System.currentTimeMillis() - (key.length() > 0 ? Store.streamAt(this, key) : Keep.readAt(this))
             > 20L * 60L * 1000L;
+        /* Every screen taken off the stage: a screen left on it, untracked, showed through the new one. */
+        for (View v : scenes) {
+            if (v != null) {
+                stage.removeView(v);
+            }
+        }
         trail.clear();
         scenes.clear();
         trail.add(STREAM);
