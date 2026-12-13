@@ -142,6 +142,7 @@ W = [
  ('set_take', 'take these {n} lists as my own'),
  ('set_taken', 'taken: they go with your own lists from the next refresh'),
  ('rubric_look', 'look through, not taking'),
+ ('not_site', 'not the site\'s own list: it goes to the blogs'),
  ('topic_other', 'other blogs'),
  ('topic_set', 'put this blog under a topic'),
  ('topic_is', 'topic: {t}'),

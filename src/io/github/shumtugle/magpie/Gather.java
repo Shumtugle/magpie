@@ -68,6 +68,47 @@ final class Gather {
         return out;
     }
 
+    /**
+     * Lists kept among the site's own that are not on the site, moved to the
+     * blogs, once: everything under the site's name was read as the site's,
+     * whatever it was.
+     */
+    static void sortLists(Context c) {
+        String kept = Keep.lists(c, Item.SITE);
+        if (kept == null || kept.trim().length() == 0) {
+            return;
+        }
+        String home = Ways.get("site.host");
+        ArrayList<String> site = new ArrayList<String>();
+        ArrayList<String> blogs = addresses(Keep.lists(c, Item.BLOG), new String[0]);
+        boolean moved = false;
+        for (String a : addresses(kept, new String[0])) {
+            String h = Feed.host(a);
+            if (h.equals(home) || h.endsWith("." + home)) {
+                site.add(a);
+            } else {
+                moved = true;
+                if (!blogs.contains(a)) {
+                    blogs.add(a);
+                }
+                Trace.note("gather: " + h + " moved from the site's lists to the blogs");
+            }
+        }
+        if (moved) {
+            StringBuilder b = new StringBuilder();
+            for (String a : site) {
+                b.append(a).append('\n');
+            }
+            Keep.saveLists(c, Item.SITE, b.toString());
+            StringBuilder g = new StringBuilder();
+            for (String a : blogs) {
+                g.append(a).append('\n');
+            }
+            Keep.saveLists(c, Item.BLOG, g.toString());
+            Keep.setOn(c, Item.BLOG, true);
+        }
+    }
+
     static ArrayList<String> addresses(String kept, String[] given) {
         ArrayList<String> out = new ArrayList<String>();
         if (kept != null && kept.trim().length() > 0) {
@@ -107,7 +148,25 @@ final class Gather {
             }
             return datedOnce(Sources.fromList(page, source));
         }
-        return Sources.fromList(Feed.parse(text, got.address), source);
+        ArrayList<Item> items = Sources.fromList(Feed.parse(text, got.address), source);
+        /*
+         * A list that stamps every piece with one moment (the moment it was made, not the moments
+         * they were written) says nothing of when: its pieces are dated as first seen, so they do
+         * not all stand on top as just now at every reading.
+         */
+        if (items.size() >= 3) {
+            long low = Long.MAX_VALUE;
+            long high = Long.MIN_VALUE;
+            for (Item i : items) {
+                low = Math.min(low, i.when);
+                high = Math.max(high, i.when);
+            }
+            if (low > 0 && high - low < 90_000L) {
+                Trace.note("gather: " + Feed.host(address) + " stamps every piece alike, dated as first seen");
+                return datedOnce(items);
+            }
+        }
+        return items;
     }
 
     /** When each piece of the last stream was first seen, for pieces whose page does not say when they were written. */

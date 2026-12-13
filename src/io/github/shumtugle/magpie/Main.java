@@ -138,6 +138,7 @@ public final class Main extends Activity {
         Words.load(this);
         Ways.ready(this);
         build();
+        Gather.sortLists(this);
         set = Keep.text(this, "set", "");
         setNow = set.length() > 0 ? Sets.of(this, set, Keep.into(this)) : null;
         if (setNow == null) {
@@ -3445,6 +3446,20 @@ public final class Main extends Activity {
             }
             redraw(SETTINGS);
         } else if ("site_list".equals(kind)) {
+            String h = typed.startsWith("http") ? Feed.host(typed) : "";
+            String home = Ways.get("site.host");
+            if (typed.length() > 0 && !(h.equals(home) || h.endsWith("." + home))) {
+                /* Not the site's own: it is a blog, whatever list it was typed into. */
+                String address = Feed.address(typed);
+                if (address == null && typed.matches("[\\w.-]+\\.[a-z]{2,}.*")) {
+                    address = "https://" + typed;
+                }
+                if (address != null) {
+                    flash(Words.s("not_site"));
+                    follow(address);
+                }
+                return;
+            }
             if (typed.startsWith("http")) {
                 ArrayList<String> have = Gather.addresses(Keep.lists(this, Item.SITE), Ways.list("site.lists"));
                 if (!have.contains(typed)) {

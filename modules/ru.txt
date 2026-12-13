@@ -474,6 +474,9 @@ set_taken	Взяты: со следующего обновления — вме�
 # look through, not taking
 rubric_look	Смотреть, не подписываясь
 
+# not the site's own list: it goes to the blogs
+not_site	Это не лента сайта — добавляю в блоги
+
 # other blogs
 topic_other	Другие блоги
 

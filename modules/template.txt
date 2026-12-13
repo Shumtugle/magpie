@@ -405,6 +405,9 @@ set_taken
 # look through, not taking
 rubric_look	
 
+# not the site's own list: it goes to the blogs
+not_site	
+
 # other blogs
 topic_other	
 
