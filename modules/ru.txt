@@ -599,3 +599,17 @@ turn_get	Скачать: {lang}, {mb} МБ
 
 # There is no model for {lang} to run on the phone; through the network it translates.
 turn_unmet_none	Для языка «{lang}» модели для телефона нет — его переведёт режим «Через сеть».
+listen	Слушать
+listen_pause	Пауза
+listen_on	Дальше
+listen_end	Закончить чтение
+listen_title	Название
+listen_at	Абзац {n} из {all}
+listen_voice	Готовлю голос…
+listen_words	Жду перевод…
+listen_no_voice	Голос телефона не отвечает.
+listen_no_language	Голос телефона не читает на этом языке: {lang}.
+listen_turned	Слушать перевод
+listen_voices	Голоса телефона
+listen_head	Чтение вслух
+listen_how	Статью и перевод читает голос самого телефона. Какой и как быстро — выбирается в настройках телефона.

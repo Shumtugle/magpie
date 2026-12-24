@@ -167,7 +167,12 @@ final class Gloss {
 
     /** True while a line is on its way to a translator and has not come back. */
     static synchronized boolean pending(String line) {
-        return asking.contains(key(line));
+        return pending(line, null);
+    }
+
+    /** The same for a line of a piece whose language is told. */
+    static synchronized boolean pending(String line, String told) {
+        return asking.contains(under(told, key(line)));
     }
 
     /** Lines that failed are tried again at once when asked for, not after the rest. */

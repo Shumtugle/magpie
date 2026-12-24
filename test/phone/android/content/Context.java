@@ -25,6 +25,10 @@ public class Context {
     public Context getApplicationContext() { return this; }
     public File getFilesDir() { return folder("files"); }
     public File getCacheDir() { return folder("cache"); }
+    public static final String AUDIO_SERVICE = "audio";
+    public Object getSystemService(String name) { return null; }
+    public Intent registerReceiver(BroadcastReceiver r, IntentFilter f) { return null; }
+    public void unregisterReceiver(BroadcastReceiver r) { }
     public String getPackageName() { return "io.github.shumtugle.magpie"; }
     public android.content.res.AssetManager getAssets() { return new android.content.res.AssetManager(assets); }
     public android.content.res.Resources getResources() { return null; }

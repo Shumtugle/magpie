@@ -116,6 +116,33 @@ public final class Main extends Activity {
     /** A file waiting for the place it is to be saved at. */
     private String savingType;
 
+    /** The voice; made when first asked for. */
+    private Aloud aloud;
+    /** The screen being read aloud, the piece or the translation; empty when none is. The voice may stand still on it. */
+    private String aloudOn = "";
+    /** The part the voice is at: in a piece nought is its name, then its blocks; in the translator its paragraphs. */
+    private int sounding = -1;
+    private String soundingIn = "";
+    private boolean aloudWaits;
+    /** Why the voice could not read here, and which language it lacked; shown under the doings until the next try. */
+    private String aloudTrouble = "";
+    private String aloudLacks = "";
+    private LinearLayout player;
+    private Glyph playerMark;
+    private TextView playerWord;
+    private View playerShare;
+    private LinearLayout listenPill;
+    private Glyph listenMark;
+    private TextView listenWord;
+    private View nameView;
+    private final ArrayList<View> turnViews = new ArrayList<View>();
+    private View voiced;
+    private android.graphics.drawable.Drawable voicedGround;
+    private long touchedAt;
+    /** When the page last moved, and whether it stood still as the finger came down: a touch that stops a page is only that. */
+    private long movedAt;
+    private boolean stoodStill;
+
     private Bloom bloom;
     private boolean bloomFollow;
     private Pie pie;
@@ -160,6 +187,24 @@ public final class Main extends Activity {
     protected void onPause() {
         super.onPause();
         Faces.keep(this);
+    }
+
+    /** The voice reads with the screen lit: out of sight, it stands where it was. */
+    @Override
+    protected void onStop() {
+        super.onStop();
+        if (aloud != null && aloud.going()) {
+            aloud.pause();
+            sounded();
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (aloud != null) {
+            aloud.close();
+        }
+        super.onDestroy();
     }
 
     @Override
@@ -233,7 +278,9 @@ public final class Main extends Activity {
         if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
             downRawX = e.getRawX();
             downRawY = e.getRawY();
+            stoodStill = android.os.SystemClock.uptimeMillis() - movedAt > 120L;
         }
+        touchedAt = android.os.SystemClock.uptimeMillis();
         if (pie != null && pieFollow) {
             if (e.getActionMasked() == MotionEvent.ACTION_MOVE) {
                 pie.follow(e.getRawX() - stageX(), e.getRawY() - stageY());
@@ -256,7 +303,432 @@ public final class Main extends Activity {
                 return true;
             }
         }
+        if (e.getActionMasked() == MotionEvent.ACTION_UP) {
+            int part = touchedPart(e);
+            if (part >= 0) {
+                /* While the voice reads, a touch on a paragraph leads it there, and means nothing else. */
+                MotionEvent off = MotionEvent.obtain(e);
+                off.setAction(MotionEvent.ACTION_CANCEL);
+                super.dispatchTouchEvent(off);
+                off.recycle();
+                aloudWaits = false;
+                aloud.to(part);
+                sounded();
+                return true;
+            }
+        }
         return super.dispatchTouchEvent(e);
+    }
+
+    // ------------------------------------------------------------------ read aloud
+
+    /** Reads what is in front, from what is seen first; stops, and goes on from the same place. */
+    private void listen() {
+        if (aloud != null && aloudOn.length() > 0 && aloudOn.equals(front())) {
+            if (aloud.going()) {
+                aloud.pause();
+            } else {
+                aloud.goOn();
+            }
+            sounded();
+            return;
+        }
+        if (aloud == null) {
+            aloud = new Aloud(this, new Aloud.Heard() {
+                public void at(int part, String language) {
+                    boolean moved = part != sounding;
+                    aloudWaits = false;
+                    sounding = part;
+                    soundingIn = language;
+                    sounded();
+                    if (moved || voiced == null) {
+                        mark(moved);
+                    }
+                }
+
+                public void waiting() {
+                    aloudWaits = true;
+                    sounded();
+                }
+
+                public void ended() {
+                    hush();
+                }
+
+                public void trouble(String kind, String language) {
+                    String on = aloudOn;
+                    hush();
+                    aloudTrouble = kind;
+                    aloudLacks = language;
+                    /* Said at once too: the note stands under the name, and the page may be far below it. */
+                    flash(troubleWords());
+                    if (READ.equals(on)) {
+                        redraw(READ);
+                    } else {
+                        paintTurn();
+                    }
+                }
+
+                public void hushed() {
+                    sounded();
+                }
+            });
+        }
+        boolean troubled = aloudTrouble.length() > 0;
+        aloudTrouble = "";
+        aloudOn = front();
+        sounding = -1;
+        soundingIn = "";
+        aloudWaits = false;
+        if (READ.equals(aloudOn)) {
+            int from = firstSeen();
+            if (troubled) {
+                redraw(READ);
+            }
+            aloud.read(readWords, from);
+        } else {
+            /* Words typed a moment ago have not been asked for yet: asked for now, not read as they are. */
+            main.removeCallbacks(turnLater);
+            turnNow(true);
+            aloud.read(turnWords, 0);
+        }
+        sounded();
+    }
+
+    /** The voice ended and everything it lit put out. */
+    private void hush() {
+        if (aloudOn.length() == 0) {
+            return;
+        }
+        aloudOn = "";
+        aloud.stop();
+        sounding = -1;
+        aloudWaits = false;
+        mark(false);
+        sounded();
+    }
+
+    /** What the bar, the doings and the screen show of the voice, brought in step with it. */
+    private void sounded() {
+        boolean on = aloudOn.length() > 0;
+        boolean going = on && aloud.going();
+        root.setKeepScreenOn(going);
+        player.setVisibility(on ? View.VISIBLE : View.GONE);
+        field.setVisibility(on ? View.GONE : View.VISIBLE);
+        String act = Words.s(going ? "listen_pause" : on ? "listen_on" : "listen");
+        if (listenPill != null) {
+            listenMark.kind(going ? Glyph.PAUSE : Glyph.PLAY);
+            listenWord.setText(act);
+        }
+        if (!on) {
+            return;
+        }
+        playerMark.kind(going ? Glyph.PAUSE : Glyph.PLAY);
+        playerMark.setContentDescription(act);
+        Aloud.Text t = READ.equals(aloudOn) ? readWords : turnWords;
+        int all = 0;
+        int n = 0;
+        int count = t.count();
+        for (int k = 0; k < count; k++) {
+            if (READ.equals(aloudOn) && (k == 0 || !readable(article.blocks.get(k - 1)))) {
+                continue;
+            }
+            all++;
+            n += k <= sounding ? 1 : 0;
+        }
+        playerWord.setText(!going && sounding < 0 ? Words.s("listen_pause")
+            : going && aloudWaits ? Words.s(sounding < 0 ? "listen_voice" : "listen_words")
+            : sounding < 0 ? Words.s("listen_voice")
+            : (READ.equals(aloudOn) && sounding == 0 ? Words.s("listen_title")
+                : Words.s("listen_at").replace("{n}", String.valueOf(n)).replace("{all}", String.valueOf(all)))
+                + (soundingIn.length() > 0 ? "  \u00B7  " + language(soundingIn) : ""));
+        playerShare.setScaleX(all == 0 ? 0f : Math.min(1f, n / (float) all));
+    }
+
+    /** A block with words for a voice: code is for the eye, and a picture's words are under the picture. */
+    private static boolean readable(Article.Block b) {
+        return b.kind != Article.CODE && b.kind != Article.PICTURE && b.kind != Article.RULE && b.text.trim().length() > 0;
+    }
+
+    /** The piece as it stands on the page: its name, then its blocks, translated where the page is. */
+    private final Aloud.Text readWords = new Aloud.Text() {
+        public int count() {
+            return article == null ? 0 : article.blocks.size() + 1;
+        }
+
+        public Aloud.Said part(int n) {
+            if (n > 0 && !readable(article.blocks.get(n - 1))) {
+                return new Aloud.Said("", "");
+            }
+            String text = n > 0 ? article.blocks.get(n - 1).text
+                : article.title.length() > 0 ? article.title : piece.title;
+            String mark = n > 0 && article.blocks.get(n - 1).kind == Article.ITEM && article.blocks.get(n - 1).number > 0
+                ? article.blocks.get(n - 1).number + ". " : "";
+            String told = article.tongue;
+            if (told == null) {
+                return null;
+            }
+            String into = Keep.into(Main.this);
+            if (foreign && readGloss && (n == 0 || !asWritten.contains(n - 1))) {
+                String turned = Gloss.whole(Main.this, text, into, told);
+                if (turned != null) {
+                    return new Aloud.Said(mark + turned, into);
+                }
+                boolean needs = false;
+                for (String p : Gloss.pieces(text, Gloss.PIECE)) {
+                    needs |= Gloss.needs(p, into);
+                    if (Gloss.pending(p, told)) {
+                        return null;
+                    }
+                }
+                if (!needs) {
+                    return new Aloud.Said(mark + text, into);
+                }
+            }
+            return new Aloud.Said(mark + text, told.length() > 0 ? told : Local.readIn(article.lang, text, soundingIn));
+        }
+    };
+
+    private String partedFor;
+    private ArrayList<String> partedInto;
+
+    /** The translator's words by paragraphs, parted once for each text. */
+    private ArrayList<String> parted() {
+        if (!turnText.equals(partedFor)) {
+            partedInto = paragraphs(turnText);
+            partedFor = turnText;
+        }
+        return partedInto;
+    }
+
+    /** The translator's right page, paragraph by paragraph. */
+    private final Aloud.Text turnWords = new Aloud.Text() {
+        public int count() {
+            return parted().size();
+        }
+
+        public Aloud.Said part(int n) {
+            ArrayList<String> ps = parted();
+            if (n >= ps.size()) {
+                return new Aloud.Said("", "");
+            }
+            String into = Keep.into(Main.this);
+            String turned = Gloss.whole(Main.this, ps.get(n), into);
+            if (turned != null) {
+                return new Aloud.Said(turned, into);
+            }
+            boolean needs = false;
+            for (String p : Gloss.pieces(ps.get(n), Gloss.PIECE)) {
+                needs |= Gloss.needs(p, into);
+                if (Gloss.pending(p)) {
+                    return null;
+                }
+            }
+            String own = turnFrom != null ? turnFrom : turnFound;
+            return new Aloud.Said(ps.get(n), !needs ? into : own.length() > 0 ? own
+                : Local.readIn("", ps.get(n), soundingIn));
+        }
+    };
+
+    /** The voice led to a part of the piece, if it is reading one. */
+    private boolean led(int part) {
+        if (!READ.equals(aloudOn)) {
+            return false;
+        }
+        aloudWaits = false;
+        aloud.to(part);
+        sounded();
+        return true;
+    }
+
+    /** The view a part stands in on the screen; null when it is not laid. */
+    private View partView(int part) {
+        if (READ.equals(aloudOn)) {
+            return part == 0 ? nameView : part > 0 && part <= blockViews.size() ? blockViews.get(part - 1) : null;
+        }
+        return TURN.equals(aloudOn) && part >= 0 && part < turnViews.size() ? turnViews.get(part) : null;
+    }
+
+    /** The part the voice is at, lit; and, when asked, brought into sight, unless a hand was on the page just now. */
+    private void mark(boolean follow) {
+        if (voiced != null) {
+            voiced.setBackground(voicedGround);
+        }
+        voiced = partView(sounding);
+        if (voiced == null) {
+            return;
+        }
+        voicedGround = voiced.getBackground();
+        android.graphics.drawable.Drawable lit = Round.box((Tone.onPaper(Tone.TERTIARY) & 0x00FFFFFF) | 0x26000000, Round.M);
+        /* Wider than the words on every side, so the page does not move when it is lit. */
+        voiced.setBackground(new android.graphics.drawable.InsetDrawable(lit, -Round.dp(10), -Round.dp(6), -Round.dp(10),
+            -Round.dp(6)) {
+            @Override
+            public boolean getPadding(android.graphics.Rect padding) {
+                return false;
+            }
+        });
+        final ScrollView page = READ.equals(aloudOn) ? reading : scroller(scenes.get(scenes.size() - 1));
+        if (!follow || page == null || android.os.SystemClock.uptimeMillis() - touchedAt < 4000L) {
+            return;
+        }
+        if (page.getHeight() > 0 && voiced.getHeight() > 0) {
+            follow(page, voiced);
+            return;
+        }
+        /* Drawn anew this very moment and not laid out yet. */
+        final View lately = voiced;
+        page.post(new Runnable() {
+            public void run() {
+                if (lately == voiced) {
+                    follow(page, lately);
+                }
+            }
+        });
+    }
+
+    /** The page moved so that a view on it can be read, if it cannot already. */
+    private static void follow(ScrollView page, View v) {
+        android.graphics.Rect at = new android.graphics.Rect(0, 0, v.getWidth(), v.getHeight());
+        try {
+            page.offsetDescendantRectToMyCoords(v, at);
+        } catch (IllegalArgumentException gone) {
+            return;
+        }
+        int y = page.getScrollY();
+        int tall = page.getHeight();
+        if (tall > 0 && (at.top < y + Round.dp(12) || Math.min(at.bottom, at.top + tall / 2) > y + tall - Round.dp(24))) {
+            page.smoothScrollTo(0, Math.max(0, at.top - tall / 5));
+        }
+    }
+
+    /** The first part in sight: the piece's name when the page stands at its top. */
+    private int firstSeen() {
+        if (reading == null || nameView == null || reading.getScrollY() <= nameView.getBottom()) {
+            return 0;
+        }
+        for (int k = 0; k < blockViews.size() && k < article.blocks.size(); k++) {
+            if (readable(article.blocks.get(k)) && blockViews.get(k).getBottom() > reading.getScrollY() + Round.dp(24)) {
+                return k + 1;
+            }
+        }
+        return 0;
+    }
+
+    /** The part a short touch ended on while the piece is read aloud; -1 for any other touch, a link's among them. */
+    private int touchedPart(MotionEvent e) {
+        boolean onPiece = READ.equals(aloudOn);
+        if (aloudOn.length() == 0 || !aloudOn.equals(front()) || pie != null || bloom != null || e.getPointerCount() > 1
+            || onPiece && article == null || !stoodStill
+            || e.getEventTime() - e.getDownTime() >= android.view.ViewConfiguration.getLongPressTimeout()) {
+            return -1;
+        }
+        float x = e.getRawX();
+        float y = e.getRawY();
+        int slop = android.view.ViewConfiguration.get(this).getScaledTouchSlop();
+        int[] at = new int[2];
+        stage.getLocationOnScreen(at);
+        if (Math.abs(x - downRawX) > slop || Math.abs(y - downRawY) > slop || y < at[1] || y > at[1] + stage.getHeight()
+            || onPiece && x > at[0] + stage.getWidth() - Round.dp(44)) {
+            return -1;
+        }
+        int count = onPiece ? Math.min(blockViews.size(), article.blocks.size()) + 1 : turnViews.size();
+        for (int part = 0; part < count; part++) {
+            View v = partView(part);
+            if (v == null || !v.isAttachedToWindow() || onPiece && part > 0 && !readable(article.blocks.get(part - 1))) {
+                continue;
+            }
+            v.getLocationOnScreen(at);
+            if (y >= at[1] && y <= at[1] + v.getHeight() && x >= at[0] && x <= at[0] + v.getWidth()) {
+                return linkUnder(v, x - at[0], y - at[1]) ? -1 : part;
+            }
+        }
+        return -1;
+    }
+
+    private static boolean linkUnder(View v, float x, float y) {
+        if (!(v instanceof TextView) || !(((TextView) v).getText() instanceof Spanned)) {
+            return false;
+        }
+        int at = ((TextView) v).getOffsetForPosition(x, y);
+        return ((Spanned) ((TextView) v).getText()).getSpans(at, at, android.text.style.ClickableSpan.class).length > 0;
+    }
+
+    /** The capsule that begins the reading, its mark and its word following the voice. */
+    private View listenCapsule() {
+        listenPill = new LinearLayout(this);
+        listenPill.setOrientation(LinearLayout.HORIZONTAL);
+        listenPill.setGravity(Gravity.CENTER_VERTICAL);
+        listenPill.setMinimumHeight(Round.dp(40));
+        listenPill.setPadding(Round.dp(12), 0, Round.dp(18), 0);
+        int ink = Tone.of(Tone.ON_SECONDARY_CONTAINER);
+        listenPill.setBackground(Round.touch(Round.box(Tone.of(Tone.SECONDARY_CONTAINER), Round.FULL), ink, Round.FULL));
+        listenMark = new Glyph(this, Glyph.PLAY, Round.px(24f), 0.72f, 0x00000000, 0x00000000, ink);
+        listenMark.setClickable(false);
+        listenPill.addView(listenMark);
+        listenWord = Letter.set(new TextView(this), Letter.LABEL_L);
+        listenWord.setTextColor(ink);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT);
+        p.leftMargin = Round.dp(4);
+        listenPill.addView(listenWord, p);
+        listenPill.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                listen();
+            }
+        });
+        boolean going = aloudOn.length() > 0 && aloud.going();
+        listenMark.kind(going ? Glyph.PAUSE : Glyph.PLAY);
+        listenWord.setText(Words.s(going ? "listen_pause" : aloudOn.length() > 0 ? "listen_on" : "listen"));
+        return listenPill;
+    }
+
+    private String troubleWords() {
+        return Aloud.NOLANGUAGE.equals(aloudTrouble) && aloudLacks.length() > 0
+            ? Words.s("listen_no_language").replace("{lang}", language(aloudLacks)) : Words.s("listen_no_voice");
+    }
+
+    /** Why the voice did not read, and what can be done about it; null when nothing is the matter. */
+    private View troubleNote(boolean onPiece) {
+        if (aloudTrouble.length() == 0) {
+            return null;
+        }
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(Round.dp(18), Round.dp(16), Round.dp(18), Round.dp(16));
+        box.setBackground(Round.box(col(Tone.SURFACE_HIGH), Round.L));
+        box.addView(words(Letter.BODY_L, troubleWords(), Tone.ON_SURFACE), wide());
+        Flow f = new Flow(this, Round.dp(8));
+        if (onPiece && Aloud.NOLANGUAGE.equals(aloudTrouble) && foreign && !readGloss) {
+            f.addView(capsule(Words.s("listen_turned"), true, new View.OnClickListener() {
+                public void onClick(View v) {
+                    readGloss = true;
+                    asWritten.clear();
+                    redraw(READ);
+                    listen();
+                }
+            }));
+        }
+        f.addView(capsule(Words.s("listen_voices"), false, new View.OnClickListener() {
+            public void onClick(View v) {
+                voices();
+            }
+        }));
+        box.addView(f, wideAt(12));
+        return box;
+    }
+
+    /** The phone's own settings of its voices; its settings at large where that page has no door. */
+    private void voices() {
+        try {
+            startActivity(new Intent("com.android.settings.TTS_SETTINGS"));
+        } catch (Throwable none) {
+            try {
+                startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS));
+            } catch (Throwable nothing) {
+                flash(Words.s("nothing_opens"));
+            }
+        }
     }
 
     private int stageX() {
@@ -339,6 +811,46 @@ public final class Main extends Activity {
         field.addView(ask, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         bar.addView(field, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
+        player = new LinearLayout(this);
+        player.setOrientation(LinearLayout.HORIZONTAL);
+        player.setGravity(Gravity.CENTER_VERTICAL);
+        player.setMinimumHeight(Round.dp(56));
+        player.setVisibility(View.GONE);
+        playerMark = new Glyph(this, Glyph.PAUSE, Round.px(48f), 0.46f, Tone.of(Tone.TERTIARY_CONTAINER), 0x00000000,
+            Tone.of(Tone.ON_TERTIARY_CONTAINER));
+        playerMark.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                listen();
+            }
+        });
+        player.addView(playerMark);
+        LinearLayout says = new LinearLayout(this);
+        says.setOrientation(LinearLayout.VERTICAL);
+        playerWord = words(Letter.BODY_M, "", Tone.ON_SURFACE);
+        playerWord.setSingleLine(true);
+        playerWord.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        says.addView(playerWord, wide());
+        FrameLayout track = new FrameLayout(this);
+        track.setBackground(Round.box(Tone.of(Tone.OUTLINE_VARIANT), Round.FULL));
+        playerShare = new View(this);
+        playerShare.setBackgroundColor(Tone.of(Tone.LIVE));
+        playerShare.setPivotX(0f);
+        track.addView(playerShare, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Round.dp(3)));
+        says.addView(track, wideAt(6));
+        LinearLayout.LayoutParams saysParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        saysParams.leftMargin = Round.dp(12);
+        player.addView(says, saysParams);
+        Glyph end = new Glyph(this, Glyph.CROSS, Round.px(44f), 0.45f, 0x00000000, 0x00000000,
+            Tone.of(Tone.ON_SURFACE_VARIANT));
+        end.setContentDescription(Words.s("listen_end"));
+        end.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                hush();
+            }
+        });
+        player.addView(end);
+        bar.addView(player, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
         blob = new Blob(this, Round.px(56f), Tone.of(Tone.PRIMARY_CONTAINER), Tone.of(Tone.ON_PRIMARY_CONTAINER));
         blob.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
@@ -385,6 +897,11 @@ public final class Main extends Activity {
         ask.setTextColor(Tone.of(Tone.ON_SURFACE));
         ask.setHintTextColor(Tone.of(Tone.ON_SURFACE_VARIANT));
         setContentView(root);
+        root.getViewTreeObserver().addOnScrollChangedListener(new android.view.ViewTreeObserver.OnScrollChangedListener() {
+            public void onScrollChanged() {
+                movedAt = android.os.SystemClock.uptimeMillis();
+            }
+        });
         fitBars(root);
     }
 
@@ -444,7 +961,18 @@ public final class Main extends Activity {
             stage.removeView(gone);
         }
         View under = scenes.get(scenes.size() - 1);
-        if (under == null) {
+        if (under != null && READ.equals(front()) && under.getTag() instanceof Object[]) {
+            /* The piece this page was of, not the one opened over it. */
+            Object[] was = (Object[]) under.getTag();
+            if (piece != was[0]) {
+                piece = (Item) was[0];
+                article = (Article) was[1];
+                whyNot = (String) was[2];
+                asWritten.clear();
+                aloudTrouble = "";
+            }
+            show(READ);
+        } else if (under == null || TURN.equals(front())) {
             show(front());
         } else {
             under.setVisibility(View.VISIBLE);
@@ -531,6 +1059,10 @@ public final class Main extends Activity {
 
     /** The bar says where the window is, and the round button what it will do. */
     private void plate() {
+        if (aloudOn.length() > 0 && !aloudOn.equals(front())) {
+            /* What was being read is no longer in front: the voice does not go on from behind another screen. */
+            hush();
+        }
         if (ask.getVisibility() == View.VISIBLE) {
             return;
         }
@@ -1324,6 +1856,8 @@ public final class Main extends Activity {
     // ------------------------------------------------------------------ reading
 
     private void open(final Item i) {
+        hush();
+        aloudTrouble = "";
         piece = i;
         article = null;
         readGloss = glossing;
@@ -1410,6 +1944,7 @@ public final class Main extends Activity {
     private View readOnPaper() {
         FrameLayout frame = new FrameLayout(this);
         frame.setBackgroundColor(col(Tone.SURFACE));
+        frame.setTag(new Object[] {piece, article, whyNot});
         ScrollView[] holder = new ScrollView[1];
         LinearLayout c = column(holder);
         reading = holder[0];
@@ -1423,7 +1958,11 @@ public final class Main extends Activity {
         shownIn = article == null ? null : article.tongue;
         foreign = article != null && !article.blocks.isEmpty() && glossReading(name);
         String nameShown = glossedLine(name);
-        c.addView(Letter.serif(words(Letter.HEADLINE_M, nameShown != null ? nameShown : name, Tone.ON_SURFACE)), wideAt(8));
+        nameView = Letter.serif(words(Letter.HEADLINE_M, nameShown != null ? nameShown : name, Tone.ON_SURFACE));
+        c.addView(nameView, wideAt(8));
+        /* The part being read is lit a little beyond its own edges. */
+        c.setClipChildren(false);
+        c.setClipToPadding(false);
         String meta = article != null ? article.meta() : "";
         if (Keep.ring(this)) {
             /* The doings wait in a ring: one mark beside the line of who and when, and the round button held. */
@@ -1449,6 +1988,10 @@ public final class Main extends Activity {
                 c.addView(words(Letter.BODY_M, meta, Tone.ON_SURFACE_VARIANT), wideAt(6));
             }
             c.addView(actions(), wideAt(16));
+        }
+        View trouble = troubleNote(true);
+        if (trouble != null) {
+            c.addView(trouble, wideAt(14));
         }
         if (article == null) {
             c.addView(words(Letter.BODY_L, Words.s("opening"), Tone.ON_SURFACE_VARIANT), wideAt(24));
@@ -1489,6 +2032,10 @@ public final class Main extends Activity {
                 }
             });
             c.addView(address, wideAt(28));
+        }
+        if (READ.equals(aloudOn)) {
+            voiced = null;
+            mark(false);
         }
         frame.addView(holder[0], new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT));
@@ -1587,6 +2134,9 @@ public final class Main extends Activity {
                 if (turned != null) {
                     t.setOnClickListener(new View.OnClickListener() {
                         public void onClick(View v) {
+                            if (led(at + 1)) {
+                                return;
+                            }
                             asWritten.add(at);
                             t.setText(written);
                             t.setOnClickListener(null);
@@ -1647,6 +2197,9 @@ public final class Main extends Activity {
                         public void onClick(View v) {
                             /* A touch on a link is the link's, not the paragraph's. */
                             if (android.os.SystemClock.uptimeMillis() - linkTouchedAt < 600) {
+                                return;
+                            }
+                            if (led(at + 1)) {
                                 return;
                             }
                             asWritten.add(at);
@@ -1926,6 +2479,16 @@ public final class Main extends Activity {
         ArrayList<Pie.Slice> out = new ArrayList<Pie.Slice>();
         final Item i = piece;
         boolean kept = Store.saved(this, i);
+        if (article != null && !article.blocks.isEmpty()) {
+            boolean on = READ.equals(aloudOn);
+            boolean going = on && aloud.going();
+            out.add(new Pie.Slice(going ? Glyph.PAUSE : Glyph.PLAY,
+                Words.s(going ? "listen_pause" : on ? "listen_on" : "listen"), new Runnable() {
+                    public void run() {
+                        listen();
+                    }
+                }));
+        }
         out.add(new Pie.Slice(Glyph.RIBBON, kept ? Words.s("unkeep") : Words.s("keep"), new Runnable() {
             public void run() {
                 toggleKept(i);
@@ -1940,7 +2503,16 @@ public final class Main extends Activity {
                 }
                 readGloss = !readGloss;
                 asWritten.clear();
+                aloudTrouble = "";
                 redraw(READ);
+                if (READ.equals(aloudOn)) {
+                    /* The voice goes over to the words now on the page, from the same place. */
+                    if (aloud.going() && sounding >= 0) {
+                        aloud.to(sounding);
+                    } else {
+                        aloud.anew();
+                    }
+                }
             }
         }));
         out.add(new Pie.Slice(Glyph.OPEN, Words.s("in_browser"), new Runnable() {
@@ -1991,7 +2563,11 @@ public final class Main extends Activity {
         ArrayList<Pie.Slice> all = acts();
         for (int k = 0; k < all.size(); k++) {
             final Pie.Slice one = all.get(k);
-            f.addView(capsule(one.name, k == 0 && !Store.saved(this, piece), new View.OnClickListener() {
+            if (one.mark == Glyph.PLAY || one.mark == Glyph.PAUSE) {
+                f.addView(listenCapsule());
+                continue;
+            }
+            f.addView(capsule(one.name, false, new View.OnClickListener() {
                 public void onClick(View v) {
                     one.act.run();
                 }
@@ -2640,6 +3216,14 @@ public final class Main extends Activity {
         c.addView(words(Letter.BODY_S, Words.s("turn_how"), Tone.ON_SURFACE_VARIANT), wideAt(8));
         phoneTranslation(c);
 
+        c.addView(words(Letter.LABEL_L, Words.s("listen_head"), Tone.PRIMARY), wideAt(26));
+        c.addView(words(Letter.BODY_M, Words.s("listen_how"), Tone.ON_SURFACE_VARIANT), wideAt(8));
+        c.addView(capsule(Words.s("listen_voices"), false, new View.OnClickListener() {
+            public void onClick(View v) {
+                voices();
+            }
+        }), wideAt(10));
+
         c.addView(words(Letter.LABEL_L, Words.s("journal"), Tone.PRIMARY), wideAt(26));
         c.addView(capsule(Words.s("journal_open"), false, new View.OnClickListener() {
             public void onClick(View v) {
@@ -2859,6 +3443,8 @@ public final class Main extends Activity {
 
     /** The translator opened with these words, and asked at once. */
     private void turn(String text) {
+        hush();
+        aloudTrouble = "";
         turnText = text == null ? "" : text.trim();
         if (TURN.equals(front())) {
             show(TURN);
@@ -2962,6 +3548,13 @@ public final class Main extends Activity {
             }
 
             public void afterTextChanged(android.text.Editable s) {
+                if (!turnText.equals(s.toString())) {
+                    /* Other words than the ones being read. */
+                    if (TURN.equals(aloudOn)) {
+                        hush();
+                    }
+                    aloudTrouble = "";
+                }
                 turnText = s.toString();
                 /* A pause in typing is the moment to ask. */
                 main.removeCallbacks(turnLater);
@@ -3018,6 +3611,9 @@ public final class Main extends Activity {
             return;
         }
         turnPaper.removeAllViews();
+        turnViews.clear();
+        voiced = null;
+        listenPill = null;
         ArrayList<String> ps = paragraphs(turnText);
         if (ps.isEmpty()) {
             turnPaper.addView(words(Letter.BODY_M, Words.s("turn_empty"), Tone.ON_SURFACE_VARIANT), wide());
@@ -3058,7 +3654,10 @@ public final class Main extends Activity {
             v.setLineSpacing(0f, 1.3f);
             v.setTextIsSelectable(true);
             sheet.addView(v, wideAt(sheet.getChildCount() == 0 ? 0 : 12));
+            turnViews.add(v);
         }
+        sheet.setClipChildren(false);
+        sheet.setClipToPadding(false);
         String state = needed == 0 ? Words.s("turn_same")
             : waiting > 0 ? Words.s("turn_waiting")
             : missing > 0 ? Words.s("turn_missing") : "";
@@ -3097,7 +3696,15 @@ public final class Main extends Activity {
             }
         }
         turnPaper.addView(sheet, wideAt(state.length() > 0 ? 8 : 0));
+        View trouble = troubleNote(false);
+        if (trouble != null) {
+            turnPaper.addView(trouble, wideAt(10));
+        }
+        if (TURN.equals(aloudOn)) {
+            mark(false);
+        }
         Flow acts = new Flow(this, Round.dp(8));
+        acts.addView(listenCapsule());
         acts.addView(capsule(Words.s("turn_copy"), false, new View.OnClickListener() {
             public void onClick(View v) {
                 clip("translation", all.toString());

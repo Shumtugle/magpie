@@ -633,6 +633,26 @@ final class Local {
         return claimed.matches("[a-z]{2}") && cyrillic(claimed) == mostlyCyrillic(prose) ? claimed : "";
     }
 
+    /**
+     * The language to read words in when nobody could tell it: the page's
+     * claim where the letters bear it out, else Russian or English by the
+     * letters; words with hardly any letters go on in the language before.
+     */
+    static String readIn(String claimed, String words, String before) {
+        int letters = 0;
+        for (int i = 0; i < words.length(); i++) {
+            letters += Character.isLetter(words.charAt(i)) ? 1 : 0;
+        }
+        if (letters < 2 && before.length() > 0) {
+            return before;
+        }
+        boolean ours = mostlyCyrillic(words);
+        if (claimed.matches("[a-z]{2}") && (letters < 2 || cyrillic(claimed) == ours)) {
+            return claimed;
+        }
+        return ours ? "ru" : "en";
+    }
+
     private static boolean cyrillic(String language) {
         return "|ru|uk|be|bg|sr|mk|kk|".contains("|" + language + "|");
     }

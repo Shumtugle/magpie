@@ -279,6 +279,9 @@ public class Probe {
     for (int i = 0; i < kindsOf.length; i++) { Article.Block k = new Article.Block(); k.kind = kindsOf[i]; k.text = textsOf[i]; mixed.blocks.add(k); }
     check("told by paragraphs first, never by code: " + mixed.prose(100), mixed.prose(100).equals("Plain words. Heading ") && mixed.prose(5).equals("Plain"));
 
+    check("read by the page's claim where the letters bear it out", Local.readIn("de", "Ein Haus", "").equals("de") && Local.readIn("de", e("title"), "").equals("ru") && Local.readIn("", "A house", "").equals("en"));
+    check("hardly any letters: as before", Local.readIn("en", "2024", "ru").equals("ru") && Local.readIn("en", "2024", "").equals("en"));
+
     System.out.println("Latin letters");
     check("spelled", Translit.latin(e("spell")).equals("Shchyotka i ya"));
     System.out.println(fails==0 ? "ALL OK" : fails+" FAILED");

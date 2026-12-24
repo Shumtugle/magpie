@@ -531,6 +531,48 @@ turn_get
 # There is no model for {lang} to run on the phone; through the network it translates.
 turn_unmet_none	
 
+# listen
+listen	
+
+# pause
+listen_pause	
+
+# go on
+listen_on	
+
+# end the reading
+listen_end	
+
+# the title
+listen_title	
+
+# paragraph {n} of {all}
+listen_at	
+
+# the voice is on its way
+listen_voice	
+
+# the translation is on its way
+listen_words	
+
+# The phone has no voice that answers.
+listen_no_voice	
+
+# The phone’s voice does not read this language: {lang}.
+listen_no_language	
+
+# listen to the translation
+listen_turned	
+
+# voices of the phone
+listen_voices	
+
+# reading aloud
+listen_head	
+
+# A piece and a translation are read by the phone’s own voice. Which one, and how fast, is chosen in the settings of the phone.
+listen_how	
+
 # what can be done with a piece
 actions	
 
