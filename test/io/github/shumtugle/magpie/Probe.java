@@ -265,6 +265,17 @@ public class Probe {
         && Feed.withoutDate("\u041d\u043e\u0432\u044b\u0439 \u0442\u0435\u043b\u0435\u0444\u043e\u043d \u0432\u044b\u0448\u0435\u043b 10 \u0434\u0435\u043a\u0430\u0431\u0440\u044f 2026").equals("\u041d\u043e\u0432\u044b\u0439 \u0442\u0435\u043b\u0435\u0444\u043e\u043d \u0432\u044b\u0448\u0435\u043b"));
     check("a year in a title stays", Feed.withoutDate("The best phones of 2026").equals("The best phones of 2026"));
 
+    System.out.println("a list that is silent");
+    ArrayList<Item> last = new ArrayList<Item>();
+    for (String l : new String[] {"https://one.example/feed", "https://two.example/feed", ""}) { Item k = new Item(); k.source = Item.BLOG; k.list = l; k.title = l; k.link = l.length() > 0 ? l + "/a" : "https://old.example/a"; last.add(k); }
+    ArrayList<Item> stays = Gather.carried(last, Arrays.asList(Item.BLOG + "\thttps://two.example/feed"));
+    check("its pieces stay, the others' do not: " + stays.size(), stays.size() == 1 && stays.get(0).list.equals("https://two.example/feed"));
+    check("none silent, none carried", Gather.carried(last, new ArrayList<String>()).isEmpty());
+    List<List<Item>> none = new ArrayList<List<Item>>(); none.add(new ArrayList<Item>());
+    check("an empty answer is no answer", !Gather.heardAny(none) && !Gather.heardAny(new ArrayList<List<Item>>()));
+    none.add(last);
+    check("one piece is", Gather.heardAny(none));
+
     System.out.println("Latin letters");
     check("spelled", Translit.latin(e("spell")).equals("Shchyotka i ya"));
     System.out.println(fails==0 ? "ALL OK" : fails+" FAILED");

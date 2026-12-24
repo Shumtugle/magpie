@@ -250,12 +250,21 @@ final class Gather {
                         }
                         final ArrayList<Item> merged;
                         synchronized (lists) {
-                            merged = Sources.merge(new ArrayList<List<Item>>(lists));
+                            ArrayList<List<Item>> all = new ArrayList<List<Item>>(lists);
+                            if (done && !silent.isEmpty()) {
+                                all.add(carried(Store.stream(c, kept), silent));
+                            }
+                            merged = heardAny(lists) ? Sources.merge(all) : new ArrayList<Item>();
                         }
                         if (done) {
-                            Store.saveStream(c, merged, kept);
-                            if (kept.length() == 0) {
-                                Keep.saveReadAt(c, System.currentTimeMillis());
+                            if (merged.isEmpty()) {
+                                /* Nothing came at all: the stream kept before stays, and so does its moment. */
+                                Trace.note("gather: nothing came, the kept stream stays");
+                            } else {
+                                Store.saveStream(c, merged, kept);
+                                if (kept.length() == 0) {
+                                    Keep.saveReadAt(c, System.currentTimeMillis());
+                                }
                             }
                             busy = false;
                         }
@@ -268,6 +277,36 @@ final class Gather {
                 }
             }, "gather").start();
         }
+    }
+
+    /** Whether any list brought a piece. */
+    static boolean heardAny(List<List<Item>> lists) {
+        for (List<Item> l : lists) {
+            if (!l.isEmpty()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The pieces of the last stream whose own list is silent now: a list that
+     * did not answer has not taken its pieces back, so they stand until it
+     * does. Silent lists are named as they are for the screen: the source, a
+     * tab, the address.
+     */
+    static ArrayList<Item> carried(List<Item> last, List<String> silent) {
+        java.util.HashSet<String> quiet = new java.util.HashSet<String>();
+        for (String s : new ArrayList<String>(silent)) {
+            quiet.add(s.substring(s.indexOf('\t') + 1));
+        }
+        ArrayList<Item> out = new ArrayList<Item>();
+        for (Item i : last) {
+            if (i.list.length() > 0 && quiet.contains(i.list)) {
+                out.add(i);
+            }
+        }
+        return out;
     }
 
     /**
