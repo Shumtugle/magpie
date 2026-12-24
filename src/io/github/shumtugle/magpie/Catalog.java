@@ -64,7 +64,7 @@ final class Catalog {
 
     private static List<Rubric> all;
     /** The version of the catalogue the package carries. */
-    private static final int CARRIED = 1;
+    private static final int CARRIED = 2;
     private static final String ID = "catalog-feeds";
     private static volatile boolean fetching;
 
