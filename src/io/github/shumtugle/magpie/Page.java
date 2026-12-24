@@ -279,7 +279,7 @@ final class Page {
             }
             if (k.name.equals("html") && a.lang.length() == 0) {
                 String l = k.attr("lang");
-                a.lang = l.length() >= 2 ? l.substring(0, 2).toLowerCase(Locale.ROOT) : "";
+                a.lang = l.matches("(?i)[a-z]{2}(?:[-_].*)?") ? l.substring(0, 2).toLowerCase(Locale.ROOT) : "";
             } else if (k.name.equals("meta")) {
                 String key = (k.attr("property") + k.attr("name")).toLowerCase(Locale.ROOT);
                 String v = k.attr("content").trim();

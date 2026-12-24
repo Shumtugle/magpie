@@ -12,10 +12,23 @@ if [ -d magpie/src ]; then TREE=magpie; else TREE=.; fi
 S=$TREE/src/io/github/shumtugle/magpie
 F=$(ls $S/*.java $TREE/src/io/github/shumtugle/machine/*.java | grep -v -e Main.java -e Scale.java -e Bloom.java -e Blob.java -e Glyph.java -e Flow.java -e Handout.java -e Pie.java)
 rm -rf "$OUTD"; mkdir -p "$OUTD"
+say() {
+  echo "$1: $(grep -c '^  FAIL' "$OUTD/$1.out" || true) fails, $(grep -c '^  ok' "$OUTD/$1.out" || true) ok, $(grep -q '^ALL OK' "$OUTD/$1.out" && echo 'ALL OK' || echo 'NOT FINISHED')"
+}
 javac -nowarn -encoding UTF-8 -source 8 -target 8 -cp "$JSON:$SDK" -d "$RUN" $F test/io/github/shumtugle/magpie/*.java 2>&1 \
   | grep -v '^Note\|^warning\|^1 warning\|Picked up' | head -20 || true
 for p in $(ls test/io/github/shumtugle/magpie/ | sed 's/.java//'); do
   java -Dstdout.encoding=UTF-8 -Dtree=$TREE -cp "$RUN:$JSON:$SDK" io.github.shumtugle.magpie.$p > "$OUTD/$p.out" 2>&1 || true
-  echo "$p: $(grep -c FAIL "$OUTD/$p.out" || true) fails, $(grep -c '^  ok' "$OUTD/$p.out" || true) ok, $(grep -q '^ALL OK' "$OUTD/$p.out" && echo 'ALL OK' || echo 'NOT FINISHED')"
+  say "$p"
 done
+rm -rf "$RUN"
+
+# Gatherings from end to end: the same sources over a small stand-in for the phone (test/phone)
+# and a web of this machine's own.
+RUN=$(mktemp -d)
+javac -nowarn -encoding UTF-8 -source 8 -target 8 -implicit:class -cp "$JSON:$SDK" \
+  -sourcepath "test/phone:$TREE/src:test/gather" -d "$RUN" test/gather/io/github/shumtugle/magpie/Gathering.java 2>&1 \
+  | grep -v '^Note\|^warning\|warnings\?$\|Picked up' | head -20 || true
+timeout 90 java -Dstdout.encoding=UTF-8 -Dtree=$TREE -cp "$RUN:$JSON:$SDK" io.github.shumtugle.magpie.Gathering > "$OUTD/Gathering.out" 2>&1 || true
+say Gathering
 rm -rf "$RUN"

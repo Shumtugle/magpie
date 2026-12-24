@@ -277,9 +277,7 @@ final class Sources {
                 if (there.picture.length() == 0) {
                     there.picture = i.picture;
                 }
-                if (there.list.length() == 0) {
-                    there.list = i.list;
-                }
+                there.broughtBy(i);
             }
         }
         ArrayList<Item> out = new ArrayList<Item>(by.values());

@@ -56,8 +56,10 @@ final class Article {
     String site = "";
     String author = "";
     long when = -1L;
-    /** The language the page says it is written in, as two letters, or empty. */
+    /** The language the page says it is written in, as two letters, or empty: a hint, pages often say wrong. */
     String lang = "";
+    /** The language it is found to be written in, told once for the whole piece; null until told, empty when it cannot be. Not kept. */
+    volatile String tongue;
     final ArrayList<Block> blocks = new ArrayList<Block>();
 
     /** The heading a block stands under, or empty before the first. */
@@ -79,6 +81,24 @@ final class Article {
             }
         }
         return b.toString().trim();
+    }
+
+    /**
+     * Enough of the piece's own prose to tell its language by: paragraphs
+     * first, for headings and list items are full of names; code never.
+     */
+    String prose(int most) {
+        StringBuilder b = new StringBuilder();
+        for (int round = 0; round < 2 && b.length() < most; round++) {
+            for (Block k : blocks) {
+                boolean plain = k.kind == PARA;
+                boolean other = k.kind == HEAD || k.kind == ITEM || k.kind == QUOTE;
+                if ((round == 0 ? plain : other) && b.length() < most) {
+                    b.append(k.text).append(' ');
+                }
+            }
+        }
+        return b.length() > most ? b.substring(0, most) : b.toString();
     }
 
     /** The first paragraph that says something, for a short account of the piece. */

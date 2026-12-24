@@ -128,9 +128,14 @@ final class Gather {
         Net.Got got = Net.get(address);
         String text = got.text();
         if (source.equals(Item.BOARD)) {
+            /* A page instead of the data (a wall, an error in the shape of a page) is silence, not an empty board. */
+            if (new org.json.JSONObject(text).optJSONArray("hits") == null) {
+                throw new Exception("not the board's data");
+            }
             return Sources.fromBoard(text);
         }
         if (source.equals(Item.SMALL)) {
+            new org.json.JSONArray(text);
             return Sources.fromSmallBoard(text);
         }
         if (!Feed.looksLike(text)) {
@@ -208,15 +213,15 @@ final class Gather {
         }
         busy = true;
         final Context c = context.getApplicationContext();
-        if (firstSeen.isEmpty()) {
-            for (Item i : Store.stream(c)) {
-                if (i.link != null && i.when > 0) {
-                    firstSeen.put(i.link, i.when);
-                }
-            }
+        final List<List<Item>> lists = new ArrayList<List<Item>>();
+        final List<String> silent = new ArrayList<String>();
+        /* The addresses not heard from: not yet, or not at all. Their pieces of the last stream stand meanwhile. */
+        final java.util.HashSet<String> unheard = new java.util.HashSet<String>();
+        for (String[] one : plan) {
+            unheard.add(one[1]);
         }
-        final List<List<Item>> lists = Collections.synchronizedList(new ArrayList<List<Item>>());
-        final List<String> silent = Collections.synchronizedList(new ArrayList<String>());
+        final ArrayList<Item> last = new ArrayList<Item>();
+        final boolean[] ready = {false};
         final int[] left = {plan.size()};
         Trace.note("gather: " + plan.size() + " lists");
         if (plan.isEmpty()) {
@@ -230,83 +235,111 @@ final class Gather {
         for (int r = 0; r < readers; r++) {
             new Thread(new Runnable() {
                 public void run() {
+                    /* The last stream is read here, not on the window's thread, by whichever reader comes first. */
+                    synchronized (last) {
+                        if (!ready[0]) {
+                            ready[0] = true;
+                            last.addAll(Store.stream(c, kept));
+                            if (firstSeen.isEmpty()) {
+                                for (Item i : kept.length() == 0 ? last : Store.stream(c)) {
+                                    if (i.link != null && i.when > 0) {
+                                        firstSeen.put(i.link, i.when);
+                                    }
+                                }
+                            }
+                        }
+                    }
                     for (String[] next = queue.poll(); next != null; next = queue.poll()) {
                         final String[] one = next;
+                        ArrayList<Item> got = null;
                         try {
-                            ArrayList<Item> got = readOne(one[0], one[1]);
+                            got = readOne(one[0], one[1]);
                             for (Item i : got) {
                                 i.list = one[1];
                             }
-                            lists.add(got);
                             Trace.note("gather: " + one[0] + " " + Feed.host(one[1]) + ", " + got.size());
                         } catch (Throwable t) {
-                            silent.add(one[0] + "\t" + one[1]);
+                            got = null;
                             Trace.note("gather: " + one[0] + " " + Feed.host(one[1]) + " silent, " + Net.why(t));
                         }
-                        final boolean done;
-                        synchronized (left) {
-                            left[0]--;
-                            done = left[0] == 0;
-                        }
-                        final ArrayList<Item> merged;
+                        /*
+                         * One answer at a time, from the laying together to the telling, so that a part of the
+                         * stream is never told after the whole of it.
+                         */
                         synchronized (lists) {
-                            ArrayList<List<Item>> all = new ArrayList<List<Item>>(lists);
-                            if (done && !silent.isEmpty()) {
-                                all.add(carried(Store.stream(c, kept), silent));
-                            }
-                            merged = heardAny(lists) ? Sources.merge(all) : new ArrayList<Item>();
-                        }
-                        if (done) {
-                            if (merged.isEmpty()) {
-                                /* Nothing came at all: the stream kept before stays, and so does its moment. */
-                                Trace.note("gather: nothing came, the kept stream stays");
+                            if (got != null) {
+                                lists.add(got);
+                                unheard.remove(one[1]);
                             } else {
-                                Store.saveStream(c, merged, kept);
-                                if (kept.length() == 0) {
-                                    Keep.saveReadAt(c, System.currentTimeMillis());
+                                silent.add(one[0] + "\t" + one[1]);
+                            }
+                            left[0]--;
+                            final boolean done = left[0] == 0;
+                            ArrayList<Item> laid = new ArrayList<Item>();
+                            try {
+                                /*
+                                 * A set draws its lists anew each day: the pieces of yesterday's draw give way only
+                                 * once at least half of today's have answered.
+                                 */
+                                boolean settled = kept.length() == 0 || done && lists.size() * 2 >= plan.size();
+                                laid = laid(lists, last, settled ? unheard : null);
+                                if (done && !laid.isEmpty()) {
+                                    Store.saveStream(c, laid, kept);
+                                    if (kept.length() == 0) {
+                                        Keep.saveReadAt(c, System.currentTimeMillis());
+                                    }
+                                } else if (done) {
+                                    /* Nothing came at all: the stream kept before stays, and so does its moment. */
+                                    Trace.note("gather: nothing came, the kept stream stays");
+                                }
+                            } finally {
+                                if (done) {
+                                    busy = false;
                                 }
                             }
-                            busy = false;
+                            final ArrayList<Item> merged = laid;
+                            final ArrayList<String> quiet = new ArrayList<String>(silent);
+                            post(new Runnable() {
+                                public void run() {
+                                    heard.heard(merged, quiet, done);
+                                }
+                            });
                         }
-                        post(new Runnable() {
-                            public void run() {
-                                heard.heard(merged, new ArrayList<String>(silent), done);
-                            }
-                        });
                     }
                 }
             }, "gather").start();
         }
     }
 
-    /** Whether any list brought a piece. */
-    static boolean heardAny(List<List<Item>> lists) {
-        for (List<Item> l : lists) {
-            if (!l.isEmpty()) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     /**
-     * The pieces of the last stream whose own list is silent now: a list that
-     * did not answer has not taken its pieces back, so they stand until it
-     * does. Silent lists are named as they are for the screen: the source, a
-     * tab, the address.
+     * The stream as it stands: what came, and from the last stream the pieces
+     * of the lists not heard from. A list that did not answer has not taken
+     * its pieces back; one piece may have come from several lists, and stays
+     * while any of them is unheard. With unheard null the whole last stream
+     * stays under what came. Empty when nothing came: then the last stream is
+     * the stream, untouched.
      */
-    static ArrayList<Item> carried(List<Item> last, List<String> silent) {
-        java.util.HashSet<String> quiet = new java.util.HashSet<String>();
-        for (String s : new ArrayList<String>(silent)) {
-            quiet.add(s.substring(s.indexOf('\t') + 1));
+    static ArrayList<Item> laid(List<List<Item>> came, List<Item> last, java.util.Set<String> unheard) {
+        boolean any = false;
+        for (List<Item> l : came) {
+            any |= !l.isEmpty();
         }
-        ArrayList<Item> out = new ArrayList<Item>();
+        if (!any) {
+            return new ArrayList<Item>();
+        }
+        ArrayList<Item> stay = new ArrayList<Item>();
         for (Item i : last) {
-            if (i.list.length() > 0 && quiet.contains(i.list)) {
-                out.add(i);
+            boolean open = unheard == null;
+            for (String l : (i.list + " " + i.also).trim().split(" ")) {
+                open |= unheard != null && l.length() > 0 && unheard.contains(l);
+            }
+            if (open) {
+                stay.add(i);
             }
         }
-        return out;
+        ArrayList<List<Item>> all = new ArrayList<List<Item>>(came);
+        all.add(stay);
+        return Sources.merge(all);
     }
 
     /**

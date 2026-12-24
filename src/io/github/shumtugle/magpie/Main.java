@@ -1343,20 +1343,49 @@ public final class Main extends Activity {
         new Thread(new Runnable() {
             public void run() {
                 final Gather.Reading r = Gather.read(getApplicationContext(), i);
+                final Article a = r.article;
+                /*
+                 * Its language told beside: at once as a rule, and then the piece is shown with it. Behind a
+                 * translation under way the detector may wait, and the piece does not wait for it: it is shown
+                 * as written and drawn again when its language is known.
+                 */
+                Thread telling = new Thread(new Runnable() {
+                    public void run() {
+                        if (a == null || a.blocks.isEmpty() || a.tongue != null) {
+                            return;
+                        }
+                        String tongue = Local.tongue(a);
+                        Trace.note("read: the piece is in " + (tongue.length() > 0 ? tongue : "no language it can tell")
+                            + (a.lang.length() > 0 && !a.lang.equals(tongue) ? ", its page says " + a.lang : ""));
+                        a.tongue = tongue;
+                        main.post(new Runnable() {
+                            public void run() {
+                                if (!isFinishing() && article == a && !a.tongue.equals(shownIn)
+                                    && !Keep.into(Main.this).equals(a.tongue)) {
+                                    redraw(READ);
+                                }
+                            }
+                        });
+                    }
+                }, "tongue");
+                telling.start();
+                try {
+                    telling.join(400);
+                } catch (InterruptedException never) {
+                    Thread.currentThread().interrupt();
+                }
                 main.post(new Runnable() {
                     public void run() {
                         if (isFinishing() || piece != i) {
                             return;
                         }
-                        article = r.article;
+                        article = a;
                         if (article == null) {
                             article = new Article();
                             article.title = i.title;
                             article.link = i.link;
-                            whyNot = r.why;
-                        } else {
-                            whyNot = r.why;
                         }
+                        whyNot = r.why;
                         redraw(READ);
                     }
                 });
@@ -1365,6 +1394,8 @@ public final class Main extends Activity {
     }
 
     private String whyNot = "";
+    /** The language the piece was last drawn as being in; null when that was not known yet. */
+    private String shownIn;
 
     private View readScreen() {
         paper = true;
@@ -1388,6 +1419,9 @@ public final class Main extends Activity {
             sourceRole(i.source));
         c.addView(src, wide());
         String name = article != null && article.title.length() > 0 ? article.title : i.title;
+        /* One answer through the whole drawing: the language may be told in the middle of it. Before the doings, which name it. */
+        shownIn = article == null ? null : article.tongue;
+        foreign = article != null && !article.blocks.isEmpty() && glossReading(name);
         String nameShown = glossedLine(name);
         c.addView(Letter.serif(words(Letter.HEADLINE_M, nameShown != null ? nameShown : name, Tone.ON_SURFACE)), wideAt(8));
         String meta = article != null ? article.meta() : "";
@@ -1427,7 +1461,6 @@ public final class Main extends Activity {
                 }
             }), wideAt(12));
         } else {
-            foreign = glossReading(name);
             if (foreign && readGloss) {
                 LinearLayout note = new LinearLayout(this);
                 note.setOrientation(LinearLayout.VERTICAL);
@@ -1501,6 +1534,14 @@ public final class Main extends Activity {
             return false;
         }
         String into = Keep.into(this);
+        String told = shownIn;
+        if (told == null || into.equals(told)) {
+            /*
+             * Not known yet: as written, and drawn again in a moment. Or in the language asked for already: a
+             * name or a quotation in another is as its writer left it.
+             */
+            return false;
+        }
         ArrayList<String> lines = new ArrayList<String>(Gloss.pieces(name, Gloss.PIECE));
         for (Article.Block b : article.blocks) {
             if (b.kind != Article.CODE && b.kind != Article.RULE && b.text.length() > 0) {
@@ -1515,7 +1556,7 @@ public final class Main extends Activity {
             }
         }
         if (any && readGloss) {
-            Gloss.fillLines(this, lines, into, new Runnable() {
+            Gloss.fillPiece(this, lines, into, told, new Runnable() {
                 public void run() {
                     if (!isFinishing()) {
                         soon(READ);
@@ -1528,7 +1569,10 @@ public final class Main extends Activity {
 
     /** A line of the piece in the language asked for, once all of it is kept; nothing while it is not. */
     private String glossedLine(String text) {
-        return readGloss ? Gloss.whole(this, text, Keep.into(this)) : null;
+        String into = Keep.into(this);
+        /* Before the piece is here its name stands as on its card; once it is, all of it goes by its language. */
+        String told = article == null ? "" : shownIn;
+        return readGloss && told != null && !into.equals(told) ? Gloss.whole(this, text, into, told) : null;
     }
 
     /** One block as the eye should take it. */

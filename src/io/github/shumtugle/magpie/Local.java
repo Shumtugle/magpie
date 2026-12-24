@@ -584,16 +584,7 @@ final class Local {
      * when it cannot tell.
      */
     static String language(String line) {
-        String said;
-        try {
-            said = Machine.here() ? Machine.detect(line) : "";
-        } catch (Throwable old) {
-            /* A library from before the detector: every line is taken for English. */
-            said = "";
-        }
-        if (said == null) {
-            said = "";
-        }
+        String said = said(line);
         boolean sure = !said.endsWith("?");
         /* A script named after the language (Chinese in its traditional letters) is the same language here. */
         String code = said.replace("?", "").replaceAll("-.*$", "");
@@ -601,6 +592,61 @@ final class Local {
             return latin(line) ? "en" : code;
         }
         return code;
+    }
+
+    /** What the detector says of a text; nothing when there is none on this phone. */
+    private static String said(String text) {
+        try {
+            String said = Machine.here() ? Machine.detect(text) : "";
+            return said == null ? "" : said;
+        } catch (Throwable old) {
+            /* A library from before the detector: every line is taken for English. */
+            return "";
+        }
+    }
+
+    /** Prose of a piece looked at to tell its language, in letters. */
+    static final int PROSE = 3000;
+
+    /**
+     * The language of a whole piece, told once by a good part of its words, so
+     * that a short heading or a list item is not sent by itself to the wrong
+     * model. Empty when it cannot be told: then each line is on its own, as
+     * a card's title is.
+     */
+    static String tongue(Article a) {
+        String prose = a.prose(PROSE);
+        return tongue(said(prose), a.lang, prose);
+    }
+
+    /**
+     * The same from what the detector said and what the page claims. A sure
+     * detector is believed. One that only guesses, or says nothing, settles
+     * nothing for a whole piece; the page's claim, a hint and no more, tips a
+     * guess when it agrees with the letters. Otherwise empty.
+     */
+    static String tongue(String said, String claimed, String prose) {
+        String code = said.replace("?", "").replaceAll("-.*$", "");
+        if (code.length() == 0 || !said.endsWith("?")) {
+            return code;
+        }
+        return claimed.matches("[a-z]{2}") && cyrillic(claimed) == mostlyCyrillic(prose) ? claimed : "";
+    }
+
+    private static boolean cyrillic(String language) {
+        return "|ru|uk|be|bg|sr|mk|kk|".contains("|" + language + "|");
+    }
+
+    private static boolean mostlyCyrillic(String s) {
+        int letters = 0;
+        int ours = 0;
+        for (int i = 0; i < s.length(); i++) {
+            if (Character.isLetter(s.charAt(i))) {
+                letters++;
+                ours += Character.UnicodeBlock.of(s.charAt(i)) == Character.UnicodeBlock.CYRILLIC ? 1 : 0;
+            }
+        }
+        return ours * 2 > letters;
     }
 
     private static boolean latin(String s) {

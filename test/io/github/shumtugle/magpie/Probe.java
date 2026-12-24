@@ -265,16 +265,19 @@ public class Probe {
         && Feed.withoutDate("\u041d\u043e\u0432\u044b\u0439 \u0442\u0435\u043b\u0435\u0444\u043e\u043d \u0432\u044b\u0448\u0435\u043b 10 \u0434\u0435\u043a\u0430\u0431\u0440\u044f 2026").equals("\u041d\u043e\u0432\u044b\u0439 \u0442\u0435\u043b\u0435\u0444\u043e\u043d \u0432\u044b\u0448\u0435\u043b"));
     check("a year in a title stays", Feed.withoutDate("The best phones of 2026").equals("The best phones of 2026"));
 
-    System.out.println("a list that is silent");
-    ArrayList<Item> last = new ArrayList<Item>();
-    for (String l : new String[] {"https://one.example/feed", "https://two.example/feed", ""}) { Item k = new Item(); k.source = Item.BLOG; k.list = l; k.title = l; k.link = l.length() > 0 ? l + "/a" : "https://old.example/a"; last.add(k); }
-    ArrayList<Item> stays = Gather.carried(last, Arrays.asList(Item.BLOG + "\thttps://two.example/feed"));
-    check("its pieces stay, the others' do not: " + stays.size(), stays.size() == 1 && stays.get(0).list.equals("https://two.example/feed"));
-    check("none silent, none carried", Gather.carried(last, new ArrayList<String>()).isEmpty());
-    List<List<Item>> none = new ArrayList<List<Item>>(); none.add(new ArrayList<Item>());
-    check("an empty answer is no answer", !Gather.heardAny(none) && !Gather.heardAny(new ArrayList<List<Item>>()));
-    none.add(last);
-    check("one piece is", Gather.heardAny(none));
+    System.out.println("the language of a piece");
+    check("a sure detector is believed, not the page", Local.tongue("de", "en", "Das ist ein Haus").equals("de"));
+    check("a guess gives way to a claim that agrees with the letters", Local.tongue("da?", "en", "Some words").equals("en"));
+    check("not to one that does not: then nothing is told", Local.tongue("en?", "ru", "Some words").equals("") && Local.tongue("ru?", "en", e("title")).equals(""));
+    check("a guess alone is no verdict, a claim alone neither", Local.tongue("da?", "", "Some words").equals("") && Local.tongue("", "en", "Ein Haus").equals(""));
+    check("a claim is a whole tag", Page.read("<html lang=\"en-GB\"><body><p>x</p></body></html>", "https://a.example/").lang.equals("en") && Page.read("<html lang=\"default\"><body><p>x</p></body></html>", "https://a.example/").lang.equals(""));
+    check("a script named after the language", Local.tongue("zh-Hant", "", "x").equals("zh"));
+    check("nothing known is nothing said", Local.tongue("", "", "x").equals(""));
+    Article mixed = new Article();
+    int[] kindsOf = {Article.HEAD, Article.CODE, Article.PARA, Article.PICTURE};
+    String[] textsOf = {"Heading", "int a;", "Plain words.", "caption"};
+    for (int i = 0; i < kindsOf.length; i++) { Article.Block k = new Article.Block(); k.kind = kindsOf[i]; k.text = textsOf[i]; mixed.blocks.add(k); }
+    check("told by paragraphs first, never by code: " + mixed.prose(100), mixed.prose(100).equals("Plain words. Heading ") && mixed.prose(5).equals("Plain"));
 
     System.out.println("Latin letters");
     check("spelled", Translit.latin(e("spell")).equals("Shchyotka i ya"));

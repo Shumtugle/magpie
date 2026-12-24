@@ -136,15 +136,33 @@ final class Gloss {
 
     /** A paragraph in the language asked for, when every piece of it is kept; otherwise nothing. */
     static synchronized String whole(Context context, String text, String into) {
+        return whole(context, text, into, null);
+    }
+
+    /** The same for a paragraph of a piece whose language is told: made from that language first, made by itself failing that. */
+    static synchronized String whole(Context context, String text, String into, String from) {
         StringBuilder b = new StringBuilder();
         for (String p : pieces(text, PIECE)) {
-            String t = load(context, into).get(p);
+            String t = load(context, into).get(under(from, p));
+            if (t == null) {
+                t = load(context, into).get(p);
+            }
             if (t == null) {
                 return null;
             }
             b.append(b.length() > 0 ? " " : "").append(t);
         }
         return b.length() > 0 ? b.toString() : null;
+    }
+
+    /**
+     * What a line is kept under: itself, or, in a piece whose language is
+     * told, that language and the line. A title once turned from the wrong
+     * language as a card is turned again from the right one in its piece. A
+     * tab parts them, and no line has one.
+     */
+    private static String under(String from, String line) {
+        return from == null || from.length() == 0 ? line : from + "\t" + line;
     }
 
     /** True while a line is on its way to a translator and has not come back. */
@@ -224,14 +242,19 @@ final class Gloss {
 
     /** Of these lines, the ones worth sending that are not yet translated, each once. */
     static synchronized List<String> wantedOf(Context context, List<String> lines, String into) {
+        return wantedOf(context, lines, into, null);
+    }
+
+    private static synchronized List<String> wantedOf(Context context, List<String> lines, String into, String told) {
         Map<String, String> have = load(context, into);
         long now = System.currentTimeMillis();
         LinkedHashMap<String, Boolean> want = new LinkedHashMap<String, Boolean>();
         for (String l : lines) {
-            if (l.length() == 0 || have.containsKey(l) || asking.contains(l) || !needs(l, into)) {
+            String k = under(told, l);
+            if (l.length() == 0 || have.containsKey(k) || asking.contains(k) || !needs(l, into)) {
                 continue;
             }
-            Long when = failed.get(l);
+            Long when = failed.get(k);
             if (when != null && now - when < REST) {
                 continue;
             }
@@ -257,20 +280,29 @@ final class Gloss {
     /** The same, the language the lines are written in said: null leaves it to be found line by line. */
     static void fillLines(final Context context, List<String> lines, final String into, final String from,
         final Runnable learned) {
-        start(context, wantedOf(context, lines, into), into, from, learned);
+        start(context, wantedOf(context, lines, into), into, from, null, learned);
+    }
+
+    /** Lines of a piece whose language is told, once for all of them; empty when it could not be: then line by line. */
+    static void fillPiece(final Context context, List<String> lines, final String into, final String told,
+        final Runnable learned) {
+        String from = told.length() > 0 ? told : null;
+        start(context, wantedOf(context, lines, into, from), into, from, from, learned);
     }
 
     private static void start(final Context context, final List<String> want, final String into, final Runnable learned) {
-        start(context, want, into, null, learned);
+        start(context, want, into, null, null, learned);
     }
 
     private static void start(final Context context, final List<String> want, final String into, final String from,
-        final Runnable learned) {
+        final String told, final Runnable learned) {
         synchronized (Gloss.class) {
             if (want.isEmpty()) {
                 return;
             }
-            asking.addAll(want);
+            for (String l : want) {
+                asking.add(under(told, l));
+            }
             if (main == null) {
                 main = new Handler(Looper.getMainLooper());
             }
@@ -296,12 +328,13 @@ final class Gloss {
                     synchronized (Gloss.class) {
                         long now = System.currentTimeMillis();
                         for (String l : b) {
-                            asking.remove(l);
+                            String k = under(told, l);
+                            asking.remove(k);
                             String t = back.get(l);
                             if (t == null) {
-                                failed.put(l, now);
+                                failed.put(k, now);
                             } else {
-                                load(app, into).put(l, t);
+                                load(app, into).put(k, t);
                                 got++;
                             }
                         }
@@ -318,8 +351,8 @@ final class Gloss {
                         synchronized (Gloss.class) {
                             long now = System.currentTimeMillis();
                             for (String l : want) {
-                                if (asking.remove(l)) {
-                                    failed.put(l, now);
+                                if (asking.remove(under(told, l))) {
+                                    failed.put(under(told, l), now);
                                 }
                             }
                         }

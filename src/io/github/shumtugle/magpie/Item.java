@@ -29,6 +29,8 @@ final class Item {
     String from = "";
     /** The list it was read from, for the topic that list is kept under. */
     String list = "";
+    /** The other lists that brought it too, parted by spaces. */
+    String also = "";
     /** A picture of it, as its list or its page names one; empty when none is known. */
     String picture = "";
     long when = -1L;
@@ -57,6 +59,19 @@ final class Item {
         return Feed.host(link.length() > 0 ? link : talk);
     }
 
+    /** Every list that brought the other is a list that brought this one. */
+    void broughtBy(Item other) {
+        for (String l : (other.list + " " + other.also).trim().split(" ")) {
+            if (l.length() > 0 && !(" " + list + " " + also + " ").contains(" " + l + " ")) {
+                if (list.length() == 0) {
+                    list = l;
+                } else {
+                    also = (also + " " + l).trim();
+                }
+            }
+        }
+    }
+
     JSONObject json() {
         JSONObject o = new JSONObject();
         try {
@@ -70,6 +85,9 @@ final class Item {
             o.put("from", from);
             if (list.length() > 0) {
                 o.put("list", list);
+            }
+            if (also.length() > 0) {
+                o.put("also", also);
             }
             if (picture.length() > 0) {
                 o.put("picture", picture);
@@ -97,6 +115,7 @@ final class Item {
         i.author = o.optString("author", "");
         i.from = o.optString("from", "");
         i.list = o.optString("list", "");
+        i.also = o.optString("also", "");
         i.picture = o.optString("picture", "");
         i.when = o.optLong("when", -1L);
         i.points = o.optInt("points", -1);
