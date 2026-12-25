@@ -79,6 +79,16 @@ final class Gloss {
      * comes back nearly as it went.
      */
     static boolean needs(String text, String into) {
+        return needs(text, into, null);
+    }
+
+    /**
+     * The same for a line of a piece whose language is told. Two languages of
+     * one script cannot be told apart by their letters, so there the language
+     * decides; where the scripts differ, a line already in the letters of the
+     * language asked for, a name or a quotation, still stays as it is.
+     */
+    static boolean needs(String text, String into, String told) {
         int letters = 0;
         int cyrillic = 0;
         for (int i = 0; i < text.length(); i++) {
@@ -93,10 +103,17 @@ final class Gloss {
         if (letters < 2) {
             return false;
         }
-        boolean intoCyrillic = "ru".equals(into) || "uk".equals(into) || "be".equals(into)
-            || "bg".equals(into) || "sr".equals(into) || "mk".equals(into) || "kk".equals(into);
+        boolean intoCyrillic = cyrillic(into);
+        if (told != null && told.length() > 0 && cyrillic(told) == intoCyrillic) {
+            return !told.equals(into);
+        }
         boolean mostlyCyrillic = cyrillic * 2 > letters;
         return intoCyrillic ? !mostlyCyrillic : mostlyCyrillic || !"en".equals(into);
+    }
+
+    private static boolean cyrillic(String language) {
+        return "ru".equals(language) || "uk".equals(language) || "be".equals(language) || "bg".equals(language)
+            || "sr".equals(language) || "mk".equals(language) || "kk".equals(language);
     }
 
     /** A piece shorter than this goes to the translator whole; a longer one in parts. */
@@ -256,7 +273,7 @@ final class Gloss {
         LinkedHashMap<String, Boolean> want = new LinkedHashMap<String, Boolean>();
         for (String l : lines) {
             String k = under(told, l);
-            if (l.length() == 0 || have.containsKey(k) || asking.contains(k) || !needs(l, into)) {
+            if (l.length() == 0 || have.containsKey(k) || asking.contains(k) || !needs(l, into, told)) {
                 continue;
             }
             Long when = failed.get(k);

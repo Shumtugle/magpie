@@ -152,6 +152,11 @@ public class Probe {
     check("an English title is sent for Russian", Gloss.needs("Proof in code", "ru"));
     check("a Russian title is not", !Gloss.needs(e("title"), "ru"));
     check("a Russian title is sent for English", Gloss.needs(e("title.short"), "en") && !Gloss.needs("Proof in code", "en"));
+    check("a piece told to be in another language of the same script is sent",
+        Gloss.needs("Kirja on hyva", "en", "fi") && Gloss.needs(e("title"), "ru", "uk") && Gloss.needs("Proof in code", "fi", "en"));
+    check("a quotation already in the letters asked for is not", !Gloss.needs(e("title"), "ru", "en")
+        && !Gloss.needs("Proof in code", "en", "ru") && !Gloss.needs("2026", "en", "fi"));
+    check("a language not told goes by the letters", Gloss.needs("Proof in code", "ru", "") && !Gloss.needs("Proof in code", "en", ""));
     check("numbers alone are not sent", !Gloss.needs("2026 \u00b7 42", "ru"));
     java.util.List<String> many = new java.util.ArrayList<String>();
     for (int k = 0; k < 40; k++) { many.add("A title of some length, number " + k); }

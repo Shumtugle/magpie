@@ -36,6 +36,9 @@ The page with the download: <https://shumtugle.github.io/magpie/>
   voice, the paragraph being read lit on the page; a touch on another leads the
   voice there. Which voice and how fast is the phone's setting. So far it reads
   with the screen lit.
+- **From a browser**: a page shared to Magpie opens as a piece; shared to
+  "Translate in Magpie", already translated. Words chosen on a page have the
+  same line in the menu over them.
 - **Translation on the phone**: English into Russian without the network, by a
   model fetched once (about 34 MB) and a native translator inside the package
   (64-bit ARM phones, Android 9 and later). Chosen in the settings; when the network translator

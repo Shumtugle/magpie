@@ -150,6 +150,8 @@ public final class Main extends Activity {
     /** A page shown inside, through the translator or as it is. */
     private android.webkit.WebView web;
     private String webOriginal = "";
+    /** What another application brought here last, while it or a screen over it is open. */
+    private Intent brought;
     private boolean webTranslated;
     private float downRawX;
     private float downRawY;
@@ -180,7 +182,16 @@ public final class Main extends Activity {
         if (System.currentTimeMillis() - (set.length() > 0 ? Store.streamAt(this, set) : Keep.readAt(this)) > 20L * 60L * 1000L) {
             gather();
         }
-        handle(getIntent());
+        /* Made anew (another theme, another size of letters): what was brought in stands, unless it was left. */
+        handle(saved == null ? getIntent() : (Intent) saved.getParcelable("brought"));
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        if (trail.size() > 1 && brought != null) {
+            out.putParcelable("brought", brought);
+        }
     }
 
     @Override
@@ -215,16 +226,21 @@ public final class Main extends Activity {
 
     /**
      * What comes in from elsewhere: an address shared from a browser is opened
-     * as a piece to read; words shared or chosen in another application's text
-     * go to the translator.
+     * as a piece to read, and translated at once when it was shared to the
+     * translation; words shared or chosen in another application's text go to
+     * the translator.
      */
     private void handle(Intent intent) {
         if (intent == null) {
             return;
         }
+        if (!Intent.ACTION_MAIN.equals(intent.getAction())) {
+            brought = intent;
+        }
         /* The translator's own icon, or the shortcut on Magpie's: the translator, empty. */
         if (Intent.ACTION_MAIN.equals(intent.getAction()) && intent.getComponent() != null
             && intent.getComponent().getClassName().endsWith(".Translator")) {
+            brought = intent;
             turn("");
             return;
         }
@@ -252,8 +268,11 @@ public final class Main extends Activity {
         CharSequence subject = intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT);
         String rest = text.toString().replace(address, "").trim();
         i.title = subject != null && subject.length() > 0 ? subject.toString() : rest;
-        Trace.note("shared in: " + Feed.host(address));
-        open(i);
+        boolean turned = intent.getComponent() != null
+            && intent.getComponent().getClassName().endsWith(".TurnPage");
+        Trace.note("shared in: " + Feed.host(address) + (turned ? ", to be translated" : ""));
+        /* Asked for by the way it came: the setting of the cards does not decide here. */
+        open(i, glossing || turned);
     }
 
     @Override
@@ -324,6 +343,7 @@ public final class Main extends Activity {
 
     /** Reads what is in front, from what is seen first; stops, and goes on from the same place. */
     private void listen() {
+        endAsk();
         if (aloud != null && aloudOn.length() > 0 && aloudOn.equals(front())) {
             if (aloud.going()) {
                 aloud.pause();
@@ -476,7 +496,7 @@ public final class Main extends Activity {
                 }
                 boolean needs = false;
                 for (String p : Gloss.pieces(text, Gloss.PIECE)) {
-                    needs |= Gloss.needs(p, into);
+                    needs |= Gloss.needs(p, into, told);
                     if (Gloss.pending(p, told)) {
                         return null;
                     }
@@ -956,6 +976,9 @@ public final class Main extends Activity {
             web = null;
         }
         trail.remove(trail.size() - 1);
+        if (trail.size() == 1) {
+            brought = null;
+        }
         View gone = scenes.remove(scenes.size() - 1);
         if (gone != null) {
             stage.removeView(gone);
@@ -968,6 +991,7 @@ public final class Main extends Activity {
                 piece = (Item) was[0];
                 article = (Article) was[1];
                 whyNot = (String) was[2];
+                readGloss = (Boolean) was[3];
                 asWritten.clear();
                 aloudTrouble = "";
             }
@@ -1438,6 +1462,7 @@ public final class Main extends Activity {
             }
         }
         trail.clear();
+        brought = null;
         scenes.clear();
         trail.add(STREAM);
         scenes.add(null);
@@ -1855,12 +1880,16 @@ public final class Main extends Activity {
 
     // ------------------------------------------------------------------ reading
 
-    private void open(final Item i) {
+    private void open(Item i) {
+        open(i, glossing);
+    }
+
+    private void open(final Item i, boolean translated) {
         hush();
         aloudTrouble = "";
         piece = i;
         article = null;
-        readGloss = glossing;
+        readGloss = translated;
         asWritten.clear();
         foreign = false;
         if (READ.equals(front())) {
@@ -1944,7 +1973,7 @@ public final class Main extends Activity {
     private View readOnPaper() {
         FrameLayout frame = new FrameLayout(this);
         frame.setBackgroundColor(col(Tone.SURFACE));
-        frame.setTag(new Object[] {piece, article, whyNot});
+        frame.setTag(new Object[] {piece, article, whyNot, readGloss});
         ScrollView[] holder = new ScrollView[1];
         LinearLayout c = column(holder);
         reading = holder[0];
@@ -2097,7 +2126,7 @@ public final class Main extends Activity {
         }
         boolean any = false;
         for (String l : lines) {
-            if (Gloss.needs(l, into)) {
+            if (Gloss.needs(l, into, told)) {
                 any = true;
                 break;
             }
@@ -4155,11 +4184,17 @@ public final class Main extends Activity {
         }
         hereWord.setText(said);
         hereWord.setTextColor(Tone.of(Tone.ON_SURFACE));
+        if (aloudOn.length() > 0) {
+            playerWord.setText(said);
+        }
         main.removeCallbacksAndMessages("flash");
         main.postAtTime(new Runnable() {
             public void run() {
                 hereWord.setTextColor(Tone.of(Tone.ON_SURFACE_VARIANT));
                 plate();
+                if (aloudOn.length() > 0) {
+                    sounded();
+                }
             }
         }, "flash", android.os.SystemClock.uptimeMillis() + 2600L);
     }
